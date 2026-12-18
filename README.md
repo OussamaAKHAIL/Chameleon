@@ -142,7 +142,7 @@ and the formula of all 22.
 
 ## 2. CNN on the raw spectrogram
 
-> Notebook: [`cnn/cnn_jamming_classifier.ipynb`](cnn/cnn_jamming_classifier.ipynb) (by Anass KRIM)
+> Notebook: [`cnn/cnn_jamming_classifier.ipynb`](cnn/cnn_jamming_classifier.ipynb)
 
 - **Input**: the spectrogram, normalised per frame (median removed so the noise floor sits at 0, then divided by its
   standard deviation).
@@ -279,8 +279,8 @@ python simulation/run.py                   # -> results/sim/ (goodput table and 
 
 ## Authors
 
-- **Oussama AK-HAIL**: data generator, SVM and features, estimators, decision engine, simulation, 3D cases, presentation
-- **Anass KRIM**: CNN
+- **Oussama AK-HAIL**
+- **Anass KRIM**
 
 Supervised by **Pr. Karim EL MOKHTARI**. FST Tanger, Université Abdelmalek Essaâdi, 3rd year GEMI.
 
