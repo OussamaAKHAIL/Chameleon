@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cas 4 : brouillage barrage</title>
+<script>
+// ╔══════════════════════════ RÉGLAGES DES DIAPOSITIVES ══════════════════════════╗
+//   Changer un texte    : modifier ce qui est entre guillemets "…"
+//   Masquer une diapo   : show: false        (true pour l'afficher)
+//   Changer l'ordre     : couper-coller le bloc { … }, entier, plus haut ou plus bas
+//   Plusieurs lignes    : elles s'affichent l'une après l'autre pendant l'animation
+//   Ne pas modifier id  : il relie le texte à son animation
+// ╚═══════════════════════════════════════════════════════════════════════════════╝
+const SLIDES = [
+  { show: true, id: "normal",
+    title: "Communication normale",
+    lines: [
+      "Les deux camions changent de canal ensemble, sans jamais l'annoncer."
+    ] },
+
+  { show: true, id: "brouillage",
+    title: "Brouillage barrage",
+    lines: [
+      "Le bruit couvre tous les canaux à la fois : changer de canal ne suffit plus."
+    ] },
+
+  { show: true, id: "canaux",
+    title: "Partout, mais moins fort",
+    lines: [
+      "Sa puissance est partagée entre les dix canaux : elle est plus faible sur chacun."
+    ] },
+
+  { show: true, id: "ia",
+    title: "L'IA reconnaît le brouilleur",
+    lines: [
+      "Le camion 2 observe le spectre : nos sauts sont noyés dans le bruit.",
+      "Le rouge couvre toute la bande, sans interruption.",
+      "Du bruit partout, tout le temps : l'IA reconnaît un brouilleur barrage."
+    ] },
+
+  { show: true, id: "etalement",
+    title: "Étaler le signal",
+    lines: [
+      "Un signal étroit est noyé dans le bruit.",
+      "On l'étale sur toute la bande avec un code secret.",
+      "Le récepteur le resserre avec le même code : il ressort du bruit.",
+      "Les camions parlent plus lentement, mais le message passe."
+    ] },
+
+  { show: true, id: "creux",
+    title: "Un creux vers le brouilleur",
+    lines: [
+      "Le brouilleur est sur le côté : les antennes peuvent l'ignorer.",
+      "Elles gardent leur force vers le partenaire et créent un creux vers le brouilleur."
+    ] },
+
+  { show: true, id: "axe",
+    title: "Le cas difficile",
+    lines: [
+      "Ici, le brouilleur est posté entre les deux camions.",
+      "Un creux vers lui coupe aussi le partenaire : cette défense ne marche plus."
+    ] },
+
+  { show: true, id: "basse",
+    title: "Changer de bande",
+    lines: [
+      "Les messages essentiels passent sur une bande basse, que le brouilleur ne couvre pas.",
+      "Le débit est très faible : c'est une solution d'attente."
+    ] },
+
+  { show: true, id: "relais",
+    title: "Le drone devient relais",
+    lines: [
+      "Vu d'en haut, le drone fait passer le message au-dessus de la zone brouillée."
+    ] },
+
+  { show: true, id: "retablie",
+    title: "Liaison rétablie",
+    lines: [
+      "Camion 1 → drone → camion 2 : on contourne le brouilleur."
+    ] },
+
+  { show: true, id: "mesure",
+    title: "Mesurer le signal du brouilleur",
+    lines: [
+      "Un brouilleur barrage émet fort et sans arrêt : c'est lui le plus facile à repérer.",
+      "Le drone s'écarte et mesure son signal depuis un autre point de vue."
+    ] },
+
+  { show: true, id: "localisation",
+    title: "Localisation du brouilleur",
+    lines: [
+      "La mesure de chaque camion donne un cercle autour de lui.",
+      "Les deux cercles se croisent : deux positions possibles.",
+      "Le drone mesure le signal depuis un angle différent.",
+      "Il élimine la fausse position : le brouilleur est localisé."
+    ] },
+
+  { show: true, id: "patriot",
+    title: "Transmettre la position au Patriot",
+    lines: [
+      "La position du brouilleur est transmise au système Patriot.",
+      "Le drone établit une liaison de données avec le lanceur."
+    ] },
+
+  { show: true, id: "gros",
+    title: "Le lanceur Patriot",
+    lines: [
+      "Le lanceur reçoit les données et se prépare à répondre au brouilleur."
+    ],
+    panel: [
+      "Lanceur de type Patriot",
+      "Quatre conteneurs de lancement",
+      "Rampe inclinée orientable",
+      "Stabilisateurs déployés",
+      "Mât d'antenne relié au drone"
+    ] },
+
+  { show: true, id: "tir",
+    title: "Réponse vers le brouilleur",
+    lines: [
+      "Le lanceur pivote et s'oriente vers la position du brouilleur.",
+      "Un projectile suit une trajectoire balistique vers le brouilleur.",
+      "Brouilleur neutralisé : la liaison directe est rétablie."
+    ] }
+];
+</script>
+<link rel="stylesheet" href="commun.css">
+</head>
+<body>
+<script src="three.min.js"></script>
+<script src="commun.js"></script>
+<script src="localisation.js"></script>
+<script src="patriot.js"></script>
+<script>
+// Brouilleur barrage : du bruit sur les dix canaux, en continu, moins fort sur chacun.
+// Localisation (localisation.js) puis réponse Patriot (patriot.js) reprises de l'exemple.
+startCase({
+  file: "cas-4-barrage",
+  band: () => ({lo:0, hi:9, power:0.55}),
+  gauge: (s, v) => "Par canal : " + (-52 + v).toFixed(0) + " dBm",
+  enter:  c => { locEnter(c); patEnter(c); },
+  frame:  (c, t, e) => { locFrame(c, t, e); patFrame(c, t, e); },
+  camera: (view, e, sway) => locCamera(view, e, sway) || patCamera(view, e, sway),
+  map:    (h, t) => { locMap(h, t); patMap(h, t); },
+  droneRate: locDroneRate,
+  models: [model],
+  scenes: {
+    normal:       {view:"ground"},
+    brouillage:   {view:"ground", jam:true, gauge:true},
+    canaux:       {view:"spectrum", jam:true, gauge:true},
+    ia:           {view:"screen", jam:true, screen:"spectre", verdict:"BARRAGE", at:[3.5, 6],
+                   marks:e => [[[e-12,-0.4], [e,-0.4], [e,9.4], [e-12,9.4]]]},
+    etalement:    {view:"screen", jam:true, screen:"etalement", then:[10, "ground"], spreadAt:10, at:[2.5, 6, 10]},
+    creux:        {view:"top", jam:true, nullAt:3.5, at:[3.5]},
+    axe:          {view:"top", jam:true, axis:true, nullAt:4, at:[4]},
+    basse:        {view:"ground", jam:true, axis:true, low:true, at:[5]},
+    mesure:       {view:"all", jam:true, drone:true, measure:true, gauge:true, at:[3]},
+    localisation: {view:"locate", jam:true, drone:true, locate:true, at:[2.2, 4.2, 6.8]},
+    relais:       {view:"drone", jam:true, relay:true},
+    retablie:     {view:"all", jam:true, relay:true},
+    patriot:      {view:"handoff", jam:true, drone:true, patriot:true, connect:true, at:[2]},
+    gros:         {view:"patriot", jam:true, patriot:true, at:[0]},
+    tir:          {view:"launch", jam:true, patriot:true, launch:true, at:[3.8, 8.3]}
+  }
+});
+</script>
+</body>
+</html>

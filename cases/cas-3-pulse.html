@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cas 3 : brouillage pulse</title>
+<script>
+// ╔══════════════════════════ RÉGLAGES DES DIAPOSITIVES ══════════════════════════╗
+//   Changer un texte    : modifier ce qui est entre guillemets "…"
+//   Masquer une diapo   : show: false        (true pour l'afficher)
+//   Changer l'ordre     : couper-coller le bloc { … }, entier, plus haut ou plus bas
+//   Plusieurs lignes    : elles s'affichent l'une après l'autre pendant l'animation
+//   Ne pas modifier id  : il relie le texte à son animation
+// ╚═══════════════════════════════════════════════════════════════════════════════╝
+const SLIDES = [
+  { show: true, id: "normal",
+    title: "Communication normale",
+    lines: [
+      "Les deux camions changent de canal ensemble, sans jamais l'annoncer."
+    ] },
+
+  { show: true, id: "brouillage",
+    title: "Brouillage pulse",
+    lines: [
+      "Le brouilleur émet par impulsions : un éclat de bruit, puis un silence."
+    ] },
+
+  { show: true, id: "canaux",
+    title: "Tout ou rien",
+    lines: [
+      "Pendant l'impulsion, tout est brouillé. Entre deux impulsions, tout est propre."
+    ] },
+
+  { show: true, id: "ia",
+    title: "L'IA reconnaît le brouilleur",
+    lines: [
+      "Le camion 2 observe le spectre : nos sauts apparaissent en bleu.",
+      "Des colonnes rouges apparaissent, séparées par des silences.",
+      "L'IA reconnaît un brouilleur pulse, actif 25 % du temps."
+    ] },
+
+  { show: true, id: "silences",
+    title: "Peu d'impulsions : parler dans les silences",
+    lines: [
+      "Les deux camions émettent dans les silences et se taisent pendant les impulsions."
+    ] },
+
+  { show: true, id: "reparation",
+    title: "Réparer ce qui est touché",
+    lines: [
+      "Le message est découpé en blocs, avec un code correcteur.",
+      "Les blocs sont mélangés avant l'envoi.",
+      "Une impulsion détruit quelques blocs voisins.",
+      "Une fois remis en ordre, les trous sont dispersés.",
+      "Le code reconstruit les blocs manquants. S'il en manque trop, ils sont renvoyés."
+    ] },
+
+  { show: true, id: "etroit",
+    title: "Impulsions presque continues, bande étroite",
+    lines: [
+      "Actif 80 % du temps : il n'y a plus assez de silence pour parler.",
+      "Bande étroite : on le traite comme un spot, en retirant le canal 5 ensemble."
+    ] },
+
+  { show: true, id: "large",
+    title: "Impulsions presque continues, bande large",
+    lines: [
+      "Cette fois, tous les canaux sont touchés presque tout le temps.",
+      "On le traite comme un barrage : signal étalé et débit réduit."
+    ] }
+];
+</script>
+<link rel="stylesheet" href="commun.css">
+</head>
+<body>
+<script src="three.min.js"></script>
+<script src="commun.js"></script>
+<script>
+// Brouilleur pulse : 0,6 s de bruit toutes les 2,4 s, soit 25 % du temps
+const phase = (e, p) => ((e % p) + p) % p;
+const LARGE = {lo:0, hi:9, power:0.95};
+const faible = e => phase(e, 2.4) >= 1.8 ? LARGE : null;
+// impulsions presque continues : 1,2 s de bruit toutes les 1,5 s, soit 80 % du temps
+const eleve = e => phase(e, 1.5) >= 0.3;
+const colonnes = e => [-6,-5,-4,-3,-2,-1,0].map(n => {
+  const t = (Math.floor(e/2.4) + n)*2.4 + 1.8;
+  return [[t,-0.4], [t+0.6,-0.4], [t+0.6,9.4], [t,9.4]];
+});
+
+startCase({
+  file: "cas-3-pulse",
+  band: faible,
+  gauge: (s, v) => s.band ? "Impulsion : " + (-42 + v).toFixed(0) + " dBm" : "Silence",
+  scenes: {
+    normal:     {view:"ground"},
+    brouillage: {view:"ground", jam:true, gauge:true},
+    canaux:     {view:"spectrum", jam:true, gauge:true},
+    ia:         {view:"screen", jam:true, screen:"spectre", verdict:"PULSE", at:[3.5, 6], marks:colonnes},
+    silences:   {view:"ground", jam:true, gauge:true, send:e => phase(e, 2.4) < 1.75},
+    reparation: {view:"screen", jam:true, screen:"fec", at:[2, 4.2, 6, 8.5]},
+    etroit:     {view:"ground", jam:true, gauge:true, band:e => eleve(e) ? {lo:4, hi:4, power:1} : null,
+                 retireAt:6, at:[6], plan:i => (i >= 6 ? plan7 : planBase)[i]},
+    large:      {view:"ground", jam:true, gauge:true, band:e => eleve(e) ? LARGE : null, spreadAt:5, at:[5]}
+  }
+});
+</script>
+</body>
+</html>

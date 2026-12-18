@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cas 1 : brouillage spot</title>
+<script>
+// ╔══════════════════════════ RÉGLAGES DES DIAPOSITIVES ══════════════════════════╗
+//   Changer un texte    : modifier ce qui est entre guillemets "…"
+//   Masquer une diapo   : show: false        (true pour l'afficher)
+//   Changer l'ordre     : couper-coller le bloc { … }, entier, plus haut ou plus bas
+//   Plusieurs lignes    : elles s'affichent l'une après l'autre pendant l'animation
+//   Ne pas modifier id  : il relie le texte à son animation
+// ╚═══════════════════════════════════════════════════════════════════════════════╝
+const SLIDES = [
+  { show: true, id: "normal",
+    title: "Communication normale",
+    lines: [
+      "Les deux camions changent de canal ensemble, sans jamais l'annoncer."
+    ] },
+
+  { show: true, id: "brouillage",
+    title: "Brouillage spot",
+    lines: [
+      "Le brouilleur concentre toute sa puissance sur un seul canal : le canal 5."
+    ] },
+
+  { show: true, id: "canaux",
+    title: "Un seul canal touché",
+    lines: [
+      "Un saut sur dix est perdu : les neuf autres canaux restent propres."
+    ] },
+
+  { show: true, id: "ia",
+    title: "L'IA reconnaît le brouilleur",
+    lines: [
+      "Le camion 2 observe le spectre : nos sauts apparaissent en bleu.",
+      "Une ligne rouge continue apparaît, toujours à la même fréquence.",
+      "Puissance fixe sur une bande étroite : l'IA reconnaît un brouilleur spot."
+    ] },
+
+  { show: true, id: "suite",
+    title: "Une suite secrète partagée",
+    lines: [
+      "Chaque radio calcule la même suite de canaux à partir d'une clé secrète.",
+      "Les deux camions arrivent toujours sur le même canal au même instant."
+    ],
+    panel: [
+      "Radio du camion",
+      "Même clé secrète dans les deux camions",
+      "Même horloge",
+      "Même suite de canaux, jamais transmise",
+      "Quatre panneaux d'antenne orientables"
+    ] },
+
+  { show: true, id: "retrait",
+    title: "Retrait du canal 5",
+    lines: [
+      "Le camion 1 propose un nouveau plan, sans jamais citer de fréquence.",
+      "Le camion 2 confirme. Sans confirmation, rien ne change.",
+      "Accord confirmé : les deux radios attendent le même instant T.",
+      "À l'instant T, les deux camions abandonnent le canal 5 ensemble."
+    ] },
+
+  { show: true, id: "protegee",
+    title: "Liaison protégée",
+    lines: [
+      "Le brouilleur continue d'émettre sur un canal que personne n'utilise plus."
+    ] },
+
+  { show: true, id: "secours",
+    title: "Plan de secours",
+    lines: [
+      "Et si le brouilleur écoute, puis nous suit de canal en canal ?",
+      "Réponse : sauter plus vite que lui. Il arrive toujours trop tard.",
+      "S'il suit encore : l'antenne crée un creux dans la direction du brouilleur.",
+      "Cela marche car le brouilleur n'est pas dans l'axe des deux camions."
+    ] }
+];
+</script>
+<link rel="stylesheet" href="commun.css">
+</head>
+<body>
+<script src="three.min.js"></script>
+<script src="commun.js"></script>
+<script>
+// Brouilleur spot : toute la puissance sur le canal 5 (numéro 4 en partant de 0)
+const sans5 = i => plan7[i];
+const T_VITE = 7, T_CREUX = 13;
+const sauts = e => e < T_VITE ? Math.floor(e) : T_VITE + Math.floor((e - T_VITE)/0.4);
+
+startCase({
+  file: "cas-1-spot",
+  band: () => ({lo:4, hi:4, power:1}),
+  gauge: (s, v) => "Canal 5 : " + (-42 + v).toFixed(0) + " dBm",
+  scenes: {
+    normal:     {view:"ground"},
+    brouillage: {view:"ground", jam:true, gauge:true},
+    canaux:     {view:"spectrum", jam:true, gauge:true},
+    ia:         {view:"screen", jam:true, screen:"spectre", verdict:"SPOT", at:[3.5, 6],
+                 marks:e => [[[e-12,3.4], [e,3.4], [e,4.6], [e-12,4.6]]]},
+    suite:      {view:"radio", jam:true, then:[6, "ground"], at:[6]},
+    retrait:    {view:"ground", jam:true, commit:{T:9, name:"PLAN 7"}, retireAt:9, at:[3.4, 6.2, 9],
+                 plan:i => (i >= 9 ? plan7 : planBase)[i]},
+    protegee:   {view:"spectrum", jam:true, gauge:true, retireAt:0, plan:sans5},
+    // brouilleur suiveur : il arrive 0,5 s après nous sur chaque canal
+    secours:    {view:"ground", jam:true, plan:sans5, hop:sauts, then:[T_CREUX, "top"], nullAt:T_CREUX, at:[T_VITE, T_CREUX, T_CREUX + 6],
+                 band:e => { const c = e > 0.5 ? plan7[sauts(e - 0.5)] : 4; return {lo:c, hi:c, power:1}; }}
+  }
+});
+</script>
+</body>
+</html>

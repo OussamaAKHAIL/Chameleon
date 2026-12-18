@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cas 2 : brouillage sweep</title>
+<script>
+// ╔══════════════════════════ RÉGLAGES DES DIAPOSITIVES ══════════════════════════╗
+//   Changer un texte    : modifier ce qui est entre guillemets "…"
+//   Masquer une diapo   : show: false        (true pour l'afficher)
+//   Changer l'ordre     : couper-coller le bloc { … }, entier, plus haut ou plus bas
+//   Plusieurs lignes    : elles s'affichent l'une après l'autre pendant l'animation
+//   Ne pas modifier id  : il relie le texte à son animation
+// ╚═══════════════════════════════════════════════════════════════════════════════╝
+const SLIDES = [
+  { show: true, id: "normal",
+    title: "Communication normale",
+    lines: [
+      "Les deux camions changent de canal ensemble, sans jamais l'annoncer."
+    ] },
+
+  { show: true, id: "brouillage",
+    title: "Brouillage sweep",
+    lines: [
+      "Un brouilleur étroit balaie toute la bande, encore et encore."
+    ] },
+
+  { show: true, id: "canaux",
+    title: "Un canal à la fois",
+    lines: [
+      "À chaque instant, il ne touche qu'une petite partie de la bande."
+    ] },
+
+  { show: true, id: "ia",
+    title: "L'IA reconnaît le brouilleur",
+    lines: [
+      "Le camion 2 observe le spectre : nos sauts apparaissent en bleu.",
+      "Des lignes rouges montent en diagonale, à intervalle régulier.",
+      "Une bande étroite qui se déplace : l'IA reconnaît un brouilleur sweep."
+    ] },
+
+  { show: true, id: "reparation",
+    title: "Réparer les passages du balayage",
+    lines: [
+      "Le message est découpé en blocs, avec un code correcteur.",
+      "Les blocs sont mélangés avant l'envoi.",
+      "Le balayage passe : quelques blocs voisins sont détruits.",
+      "Une fois remis en ordre, les trous sont dispersés.",
+      "Le code correcteur reconstruit les blocs manquants."
+    ] },
+
+  { show: true, id: "adaptation",
+    title: "Un plan calé sur le balayage",
+    lines: [
+      "Le camion 1 a mesuré la période du balayage et propose un nouveau plan.",
+      "Le camion 2 confirme. Sans confirmation, rien ne change.",
+      "Accord confirmé : les deux radios attendent le même instant T.",
+      "À l'instant T, la suite partagée évite toujours le balayage."
+    ] },
+
+  { show: true, id: "protegee",
+    title: "Liaison protégée",
+    lines: [
+      "Quand le balayage arrive sur un canal, les deux camions sont déjà ailleurs."
+    ] },
+
+  { show: true, id: "preuve",
+    title: "Vérification sur le spectre",
+    lines: [
+      "Nos sauts restent imprévisibles pour le brouilleur.",
+      "Les blocs bleus ne croisent plus jamais la ligne rouge."
+    ] }
+];
+</script>
+<link rel="stylesheet" href="commun.css">
+</head>
+<body>
+<script src="three.min.js"></script>
+<script src="commun.js"></script>
+<script>
+// Brouilleur sweep : il monte du canal 1 au canal 10 en 5 s, puis recommence
+const PERIODE = 5;
+const position = e => ((e % PERIODE) + PERIODE) % PERIODE / PERIODE * N - 0.5;
+// plan adapté : à chaque saut, on écarte les canaux que le balayage va traverser et leurs voisins
+const adapte = sequence([], 41, (c, i) => i < 0 || c < 2*(i%5) - 1 || c > 2*(i%5) + 2);
+const diagonales = e => [-2, -1, 0, 1].map(n => {
+  const t = (Math.floor(e/PERIODE) + n)*PERIODE;
+  return [[t,-1.4], [t,0.4], [t+PERIODE,10.4], [t+PERIODE,8.6]];
+});
+
+startCase({
+  file: "cas-2-sweep",
+  band: e => ({lo:position(e), hi:position(e), power:1}),
+  gauge: (s, v) => "Canal " + (clamp(Math.round(s.band.lo), 0, N-1) + 1) + " : " + (-42 + v).toFixed(0) + " dBm",
+  scenes: {
+    normal:     {view:"ground"},
+    brouillage: {view:"ground", jam:true, gauge:true},
+    canaux:     {view:"spectrum", jam:true, gauge:true},
+    ia:         {view:"screen", jam:true, screen:"spectre", verdict:"SWEEP", at:[3.5, 6], marks:diagonales},
+    reparation: {view:"screen", jam:true, screen:"fec", at:[2, 4.2, 6, 8.5]},
+    adaptation: {view:"ground", jam:true, commit:{T:9, name:"PLAN 4"}, at:[3.4, 6.2, 9],
+                 plan:i => (i >= 9 ? adapte : planBase)[i]},
+    protegee:   {view:"spectrum", jam:true, gauge:true, plan:i => adapte[i]},
+    preuve:     {view:"screen", jam:true, screen:"spectre", verdict:"LIAISON PROPRE", verdictColor:"#7dffcf", at:[4], plan:i => adapte[i]}
+  }
+});
+</script>
+</body>
+</html>

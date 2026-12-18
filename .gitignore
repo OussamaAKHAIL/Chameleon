@@ -1,0 +1,21 @@
+# generated datasets (rebuild them with the generators, ~30 s each)
+data/
+generators/test_data/data/
+generators/training_data/check_examples.png
+
+# CNN checkpoints (retrain with cnn/cnn_jamming_classifier.ipynb)
+cnn/*.pt
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
