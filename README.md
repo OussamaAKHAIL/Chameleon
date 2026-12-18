@@ -166,6 +166,24 @@ and the formula of all 22.
 The engine is model-agnostic: it takes 5 class probabilities (from the SVM or the CNN) plus the estimated jammer
 parameters, and returns an action.
 
+```mermaid
+flowchart LR
+    IN["5 probabilities<br/>+ estimated parameters"] --> G["Confidence gate<br/>max p ≥ τ = 0.7"]
+    G -. "below τ" .-> SAFE["SAFE_ROBUST_MODE"]
+    G -- none --> NA["NO_ACTION"]
+    G -- spot --> RC["RETIRE_CHANNEL"]
+    G -- sweep --> HOP["HOP_ADAPT_TO_SWEEP"]
+    G -- pulse --> P["Pulse fork<br/>duty ≤ D* = 0.5 ?"]
+    G -- barrage --> B["Barrage-like<br/>drone available ?"]
+    P -- "short duty" --> GAP["TX_IN_GAPS"]
+    P -- "long, narrow" --> TS["TREAT_AS_SPOT"]
+    P -- "long, wide" --> B
+    B -- yes --> RELAY["RELAY_VIA_DRONE"]
+    B -- no --> SPREAD["SPREAD_LOW_RATE /<br/>TREAT_AS_BARRAGE"]
+    SAFE & NA & RC & HOP & GAP & TS & RELAY & SPREAD --> V["3-of-5 vote<br/>last 5 frames"]
+    V --> OUT["Active<br/>countermeasure"]
+```
+
 | Detected | Action |
 |---|---|
 | none | `NO_ACTION` |
@@ -208,8 +226,9 @@ which embeds these scenes.
 
 <p align="center">
   <img src="assets/scene_spot.jpg" width="440" alt="Spot case: channel 5 retired">
-  <img src="assets/scene_barrage.jpg" width="440" alt="Barrage case">
+  <img src="assets/scene_patriot.jpg" width="440" alt="Overview: the drone relays the link and connects to the launcher">
 </p>
+<p align="center"><sub>Left: spot case, the jammed channel is retired from the hop set. Right: overview, the drone relays the link between the two trucks and passes the jammer's position to the launcher.</sub></p>
 
 To open them, serve the repository root locally (the deck loads the scenes from `../cases/`):
 
