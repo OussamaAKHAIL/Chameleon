@@ -279,8 +279,8 @@ python simulation/run.py                   # -> results/sim/ (goodput table and 
 
 ## Authors
 
-- **Oussama AK-HAIL**
-- **Anass KRIM**
+- **Oussama AK-HAIL** · [@OussamaAKHAIL](https://github.com/OussamaAKHAIL)
+- **Anass KRIM** · [@anasskrim61-wq](https://github.com/anasskrim61-wq)
 
 Supervised by **Pr. Karim EL MOKHTARI**. FST Tanger, Université Abdelmalek Essaâdi, 3rd year GEMI.
 
