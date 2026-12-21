@@ -1,0 +1,304 @@
+% =====================================================================
+%  Chapitre 5 : classification par réseau convolutif (Anass KRIM)
+% =====================================================================
+\chapter{Classification par réseau convolutif (CNN)}
+\label{ch:cnn}
+
+Le SVM du chapitre précédent reçoit des caractéristiques calculées à la main à partir du spectrogramme. Ce chapitre présente la seconde approche : un réseau de neurones convolutif (CNN) qui reçoit le spectrogramme entier, soit $128 \times 256 = 32\,768$ valeurs, et apprend lui-même les indices utiles. L'objectif est double : obtenir un second classifieur indépendant, et vérifier si l'apprentissage direct sur l'image fait mieux que des caractéristiques choisies par un humain.
+
+\section{Pourquoi un CNN}
+Nous avons choisi un CNN parce que c'est l'un des outils les mieux adaptés au traitement des spectrogrammes. Un
+spectrogramme se lit comme une image à un canal (fréquence en ordonnée, temps en abscisse), et les CNN ont été conçus pour
+les images \cite{lecun1998gradient,goodfellow2016deep} ; ils ont aussi fait leurs preuves sur les signaux radio
+\cite{oshea2016conv}. Ici, chaque brouilleur laisse une \emph{forme} caractéristique (figure~\ref{fig:spectros}) : une
+raie horizontale pour le spot, des dents de scie pour le sweep, des bandes verticales pour le pulse, un large bloc pour le
+barrage. Reconnaître des formes locales est exactement ce que fait un CNN, avec trois avantages :
+\begin{itemize}
+\item \textbf{aucune caractéristique écrite à la main} : les filtres sont appris à partir des exemples ;
+\item \textbf{la position compte peu} : le même filtre parcourt toute l'image, donc une raie est reconnue à n'importe quelle fréquence et une impulsion à n'importe quel instant ;
+\item \textbf{un modèle compact} : 98\,037 paramètres, soit un fichier de 403\,Ko.
+\end{itemize}
+
+\section{Préparation des entrées}
+
+\subsection*{Normalisation par trame}
+Chaque spectrogramme (en dB) est normalisé indépendamment :
+\begin{equation}
+x' = \frac{x - \operatorname{médiane}(x)}{\operatorname{écart\text{-}type}(x)}.
+\end{equation}
+La médiane d'une trame est dominée par les cellules de bruit : la soustraire ramène le plancher de bruit à zéro dans toutes les trames. Diviser par l'écart-type donne à toutes les trames le même contraste. Le modèle ne peut donc pas s'appuyer sur le niveau absolu de puissance, qui varie fortement d'une trame à l'autre : il doit reconnaître la \emph{forme} du brouilleur.
+
+\subsection*{Augmentation des données}
+Le CNN dispose de 2\,100 trames d'entraînement et de 98\,037 paramètres ; il revoit chaque trame à chaque époque. Pour limiter l'apprentissage par cœur, chaque trame est légèrement modifiée à chaque passage, uniquement pendant l'entraînement (figure~\ref{fig:augmentation}) :
+\begin{itemize}
+\item \textbf{miroir en fréquence}, avec une probabilité de 0,5. L'opération \texttt{np.roll(x[::-1], 1, axis=0)} envoie la fréquence $f$ sur $-f$ ; elle donne exactement le spectrogramme du signal conjugué (écart maximal mesuré : $2\cdot10^{-11}$\,dB). C'est donc une trame physiquement possible : le même brouilleur de l'autre côté de la bande ;
+\item \textbf{décalage circulaire dans le temps}, de $-16$ à $+16$ colonnes tiré au hasard. Une colonne dure 3,2\,µs, donc le décalage atteint 51\,µs, soit environ 6\,\% de la trame de 0,82\,ms. Un brouilleur peut commencer à n'importe quel instant.
+\end{itemize}
+Les trames de validation et de test ne sont jamais modifiées.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{cnn/augmentation.png}
+\caption{Les deux augmentations sur un sweep. Le miroir change le sens du balayage ; le décalage fait glisser la trame (la ligne pointillée marque la coupure circulaire).}
+\label{fig:augmentation}
+\end{figure}
+
+\section{Architecture}
+
+Le réseau est formé de quatre blocs identiques suivis d'une tête de classification (figure~\ref{fig:archi}). Chaque bloc applique quatre opérations :
+\begin{enumerate}
+\item \textbf{convolution 3\,×\,3} : chaque filtre, une grille de 9 poids, parcourt l'image et produit une carte qui indique où son motif est présent ;
+\item \textbf{normalisation par lot} (\emph{BatchNorm}) : ramène les valeurs dans une plage stable, ce qui accélère et stabilise l'apprentissage ;
+\item \textbf{ReLU} : $\max(0, y)$, ne garde que les réponses positives (« motif présent ») ; c'est la non-linéarité qui permet d'empiler les blocs pour composer des formes complexes ;
+\item \textbf{sous-échantillonnage maximal 2\,×\,2} (\emph{MaxPool}) : garde la plus forte valeur de chaque carré de 4 cases ; la carte est divisée par deux dans chaque direction, et chaque case du bloc suivant couvre une zone deux fois plus large de la trame d'origine.
+\end{enumerate}
+Le nombre de filtres double à chaque bloc (16, 32, 64, 128) pendant que la taille des cartes est divisée par deux. Les premiers blocs détectent des détails (points, bords) ; les derniers combinent ces détails en formes complètes (raie, diagonale, salve). Une moyenne globale résume ensuite chacune des 128 cartes finales en un seul nombre ; un \emph{dropout} de 0,3 puis une couche linéaire donnent les 5 scores, transformés en probabilités par la fonction softmax.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,
+  bloc/.style={draw=acc,fill=vio!25,minimum height=#1,inner sep=0pt},
+  fl/.style={-{Stealth[length=2.2mm]},thick,acc}]
+\def\slab#1#2#3#4#5{% x, hauteur, largeur, etiquette haut, etiquette bas
+  \fill[vio!12] (#1,-#2/2) -- ++(0.35,0.25) -- ++(#3,0) -- ++(0,#2) -- ++(-0.35,-0.25) -- cycle;
+  \draw[acc!70] (#1+#3,-#2/2) -- ++(0.35,0.25) -- ++(0,#2) ;
+  \draw[acc!70] (#1,#2/2) -- ++(0.35,0.25) -- ++(#3,0) -- ++(-0.35,-0.25);
+  \draw[acc,fill=vio!30] (#1,-#2/2) rectangle ++(#3,#2);
+  \node[font=\scriptsize,align=center,above] at (#1+#3/2+0.17,#2/2+0.3) {#4};
+  \node[font=\tiny,align=center,below] at (#1+#3/2,-1.55) {#5};}
+\slab{0}{3.0}{0.12}{entrée}{$1\times128\times256$}
+\slab{1.75}{2.3}{0.30}{bloc 1}{$16\times64\times128$}
+\slab{3.4}{1.65}{0.48}{bloc 2}{$32\times32\times64$}
+\slab{5.05}{1.15}{0.66}{bloc 3}{$64\times16\times32$}
+\slab{6.75}{0.8}{0.84}{bloc 4}{$128\times8\times16$}
+\draw[cya,fill=cya!25] (8.6,-1.1) rectangle ++(0.22,2.2);
+\node[font=\scriptsize,align=center,above] at (8.71,1.15) {moyenne\\globale};
+\node[font=\scriptsize,below] at (8.71,-1.15) {128};
+\foreach \c/\k in {gray/0,rou/1,ora/2,vio/3,cya/4}
+  \fill[\c] (10.3,0.8-\k*0.4) circle (0.12);
+\node[font=\scriptsize,align=center,above] at (10.3,1.05) {dropout 0,3\\+ linéaire};
+\node[font=\scriptsize,below] at (10.3,-0.95) {5 probabilités};
+\foreach \a/\b in {0.47/1.75, 2.4/3.4, 4.23/5.05, 6.06/6.75, 7.94/8.6,  8.82/10.1}
+  \draw[fl] (\a,0) -- (\b,0);
+\end{tikzpicture}
+\caption{Architecture du CNN. Chaque bloc : convolution 3\,×\,3, BatchNorm, ReLU, MaxPool 2\,×\,2. Les dimensions indiquent cartes × hauteur × largeur.}
+\label{fig:archi}
+\end{figure}
+
+Les convolutions n'ont pas de biais, redondant avec celui de la normalisation qui suit. Le tableau~\ref{tab:params} détaille les paramètres : le dernier bloc en porte les trois quarts.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccr@{}}
+\toprule
+Étape & Filtres & Sortie & Paramètres \\
+\midrule
+Bloc 1 & 16 & $16 \times 64 \times 128$ & $1\cdot16\cdot9 + 2\cdot16 = 176$ \\
+Bloc 2 & 32 & $32 \times 32 \times 64$ & $16\cdot32\cdot9 + 2\cdot32 = 4\,672$ \\
+Bloc 3 & 64 & $64 \times 16 \times 32$ & $32\cdot64\cdot9 + 2\cdot64 = 18\,560$ \\
+Bloc 4 & 128 & $128 \times 8 \times 16$ & $64\cdot128\cdot9 + 2\cdot128 = 73\,984$ \\
+Moyenne globale & -- & 128 & 0 \\
+Linéaire & -- & 5 & $128\cdot5 + 5 = 645$ \\
+\midrule
+\textbf{Total} & & & \textbf{98\,037} \\
+\bottomrule
+\end{tabular}
+\caption{Paramètres appris. BatchNorm apprend 2 valeurs par carte (échelle et décalage).}
+\label{tab:params}
+\end{table}
+
+Une classification demande environ 118~millions de multiplications-additions, dont un tiers dans chacun des blocs 2, 3 et 4.
+
+\subsection*{Ce que fait un filtre}
+La figure~\ref{fig:conv} applique deux filtres 3\,×\,3 choisis à la main à de vraies trames. Le filtre « diagonale » (poids 2 sur la diagonale, $-1$ ailleurs) ne répond que sur les dents de scie du sweep ; le filtre « ligne horizontale » ne répond que sur la raie du spot. Dans le CNN, les 9 poids de chaque filtre ne sont pas choisis : ils sont initialisés au hasard puis appris pendant l'entraînement.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\linewidth]{cnn/convolution.png}
+\caption{Deux filtres 3\,×\,3 appliqués à un sweep et à un spot. Pour la lisibilité, l'entrée est lissée (moyenne 3\,×\,3) et seules les 10\,\% plus fortes réponses sont affichées.}
+\label{fig:conv}
+\end{figure}
+
+\section{Entraînement}
+
+\subsection*{Fonction de perte}
+L'erreur sur une trame est mesurée par l'entropie croisée, $L = -\ln p_y$, où $p_y$ est la probabilité donnée à la vraie classe. Elle est presque nulle quand le modèle est sûr et juste ($p_y = 0{,}9 \Rightarrow L = 0{,}11$), et elle croît sans limite quand il est sûr de la mauvaise classe ($p_y = 0{,}01 \Rightarrow L = 4{,}6$). Le modèle est donc fortement pénalisé lorsqu'il se trompe avec assurance.
+
+\subsection*{Procédure}
+\begin{itemize}
+\item à chaque lot de 32 trames : calcul de la perte, \textbf{rétropropagation} du gradient (pour chaque poids, dans quel sens et de combien il contribue à l'erreur), puis mise à jour des poids par l'optimiseur \textbf{Adam} \cite{kingma2015adam} avec un pas $\eta = 10^{-3}$ ;
+\item une \textbf{époque} correspond à un passage sur les 2\,100 trames, soit 66 lots ; l'ordre des trames est mélangé à chaque époque ;
+\item après chaque époque, le modèle est évalué sur la validation, sans mise à jour des poids ; le modèle est sauvegardé chaque fois que la perte de validation bat son record ;
+\item \textbf{arrêt anticipé} : l'entraînement s'arrête après 7 époques consécutives sans nouveau record (patience), avec un maximum de 40 époques ;
+\item graine aléatoire fixée à 0 pour la reproductibilité.
+\end{itemize}
+
+\subsection*{Courbes d'apprentissage}
+La figure~\ref{fig:courbes} montre l'entraînement complet. La perte de validation atteint son minimum à l'\textbf{époque 17} (0,043) ; les 7 époques suivantes ne font pas mieux et l'entraînement s'arrête à l'époque 24. Le modèle conservé est celui de l'époque 17.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1,horizontal sep=1.6cm},
+  width=7.6cm,height=5.4cm,xmin=0.5,xmax=24.5,xtick={1,5,10,15,17,20,24},
+  xlabel={époque},grid=major,grid style={gray!15},tick label style={font=\scriptsize},
+  legend style={font=\scriptsize,draw=none,fill=white,fill opacity=0.8}]
+\nextgroupplot[ylabel={perte},ymin=0,ymax=0.9,title={\small Perte}]
+\fill[vio!10] (axis cs:17,0) rectangle (axis cs:24,0.9);
+\node[font=\scriptsize,vio!80!black] at (axis cs:20.5,0.82) {patience};
+\draw[dashed,gray] (axis cs:17,0) -- (axis cs:17,0.9);
+\addplot[vio,thick,mark=*,mark size=1.2pt] coordinates {(1,0.8568) (2,0.4438) (3,0.3388) (4,0.2623) (5,0.2264) (6,0.1900) (7,0.1615) (8,0.1378) (9,0.1385) (10,0.1172) (11,0.1182) (12,0.1263) (13,0.1133) (14,0.0898) (15,0.0968) (16,0.0852) (17,0.0765) (18,0.0975) (19,0.0863) (20,0.0959) (21,0.0567) (22,0.0774) (23,0.0591) (24,0.0611)};
+\addplot[cya,thick,mark=*,mark size=1.2pt] coordinates {(1,0.5174) (2,0.4351) (3,0.2527) (4,0.2923) (5,0.4721) (6,0.1333) (7,0.1111) (8,0.1433) (9,0.1222) (10,0.1107) (11,0.0832) (12,0.1545) (13,0.0699) (14,0.0628) (15,0.0571) (16,0.0502) (17,0.0428) (18,0.0706) (19,0.0581) (20,0.0570) (21,0.1012) (22,0.0521) (23,0.0640) (24,0.0574)};
+\legend{entraînement,validation}
+\nextgroupplot[ylabel={exactitude},ymin=0.65,ymax=1.005,ytick={0.7,0.8,0.9,1},yticklabels={70\,\%,80\,\%,90\,\%,100\,\%},title={\small Exactitude},legend pos=south east]
+\fill[vio!10] (axis cs:17,0.65) rectangle (axis cs:24,1.005);
+\draw[dashed,gray] (axis cs:17,0.65) -- (axis cs:17,1.005);
+\addplot[vio,thick,mark=*,mark size=1.2pt] coordinates {(1,0.6938) (2,0.8762) (3,0.9062) (4,0.9333) (5,0.9414) (6,0.9471) (7,0.9576) (8,0.9638) (9,0.9662) (10,0.9695) (11,0.9705) (12,0.9657) (13,0.9710) (14,0.9743) (15,0.9738) (16,0.9733) (17,0.9805) (18,0.9714) (19,0.9710) (20,0.9729) (21,0.9871) (22,0.9790) (23,0.9843) (24,0.9819)};
+\addplot[cya,thick,mark=*,mark size=1.2pt] coordinates {(1,0.8467) (2,0.8356) (3,0.9422) (4,0.8822) (5,0.8289) (6,0.9556) (7,0.9889) (8,0.9689) (9,0.9667) (10,0.9644) (11,0.9733) (12,0.9533) (13,0.9911) (14,0.9867) (15,0.9867) (16,0.9867) (17,0.9822) (18,0.9778) (19,0.9844) (20,0.9800) (21,0.9711) (22,0.9889) (23,0.9778) (24,0.9822)};
+\legend{entraînement,validation}
+\end{groupplot}
+\end{tikzpicture}
+\caption{Perte et exactitude par époque. La ligne pointillée marque le modèle retenu (époque 17) ; la zone colorée, les 7 époques de patience.}
+\label{fig:courbes}
+\end{figure}
+
+Trois observations :
+\begin{itemize}
+\item \textbf{pas de sur-apprentissage} : les deux courbes progressent ensemble jusqu'à environ 98\,\% ; un modèle qui apprend par cœur verrait son exactitude d'entraînement monter vers 100\,\% tandis que la validation stagnerait ;
+\item \textbf{la validation est un peu meilleure que l'entraînement} : le dropout et l'augmentation ne sont actifs qu'à l'entraînement et le rendent volontairement plus difficile ;
+\item \textbf{l'arrêt porte sur la perte, pas sur l'exactitude} : la meilleure exactitude de validation (99,1\,\%) est atteinte à l'époque 13, mais la perte, qui tient aussi compte de la confiance du modèle, est la plus basse à l'époque 17.
+\end{itemize}
+
+\section{Calibration des probabilités}
+\label{sec:calib}
+Le moteur de décision (chapitre~\ref{ch:decision}) utilise la confiance du classifieur : en dessous du seuil $\tau = 0{,}7$, il passe en mode sûr. Cette confiance doit donc être \emph{fiable} : parmi les trames annoncées « sûres à 90\,\% », environ 90\,\% doivent être justes.
+
+On applique une mise à l'échelle par température : les scores $z$ du réseau sont divisés par une constante $T$ avant le softmax,
+\begin{equation}
+p = \operatorname{softmax}(z / T),
+\end{equation}
+avec $T$ choisi sur la validation pour minimiser l'entropie croisée. La classe prédite ne change pas ; seule la confiance est ajustée. On obtient $T = 0{,}66$ : $T < 1$ rend les probabilités plus franches, ce qui signifie que le réseau était légèrement trop prudent, à l'inverse de beaucoup de réseaux profonds \cite{guo2017calibration}.
+
+L'erreur de calibration attendue (ECE, écart moyen entre confiance annoncée et exactitude réelle sur 15 intervalles de confiance) passe de 0,019 à 0,014. Les deux valeurs sont faibles : le modèle était déjà bien calibré. Comme $T$ est réglé et mesuré sur la même validation, le gain mesuré est légèrement optimiste.
+
+\section{Résultats sur la validation}
+\label{sec:cnn-res}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lc@{}}
+\toprule
+Indicateur & CNN (validation, 450 trames) \\
+\midrule
+Exactitude & \textbf{98,2\,\%} (442 / 450) \\
+Intervalle de Wilson à 95\,\% & [96,5\,\% ; 99,1\,\%] \\
+Macro-F1 & 0,982 \\
+Détection « brouillé / non brouillé » & 100\,\% des trames brouillées, 0 fausse alarme \\
+Confiance moyenne & 0,99 (0,67 sur les erreurs) \\
+Température / ECE & $T = 0{,}66$ ; ECE 0,019 $\to$ 0,014 \\
+\bottomrule
+\end{tabular}
+\caption{Résultats du CNN sur la validation.}
+\label{tab:cnn-res}
+\end{table}
+
+\paragraph{Lecture des indicateurs.}
+\begin{itemize}
+\item L'\textbf{intervalle de Wilson} donne la marge due au nombre limité de trames : avec 450 trames, la vraie exactitude se situe entre 96,5 et 99,1\,\% avec une confiance de 95\,\%. La formule de Wilson reste valable près de 100\,\%, contrairement à l'approximation normale.
+\item Pour la \textbf{détection}, on utilise $1 - p_{\text{none}}$ comme score de brouillage, avec un seuil qui admet au plus 1\,\% de fausses alarmes. Avec seulement 90 trames sans brouilleur, ce seuil revient à n'admettre aucune fausse alarme. Les 360 trames brouillées ont toutes un score plus élevé que les 90 trames propres : même les 5 brouilleurs classés « none » gardent une trace de doute que ce score sait exploiter.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.47\linewidth}\centering
+\includegraphics[width=\linewidth]{cnn/confusion.png}
+\end{minipage}\hfill
+\begin{minipage}{0.5\linewidth}\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Classe & Précision & Rappel & F1 \\
+\midrule
+none & 0,947 & 1,000 & 0,973 \\
+spot & 0,967 & 0,989 & 0,978 \\
+sweep & 1,000 & 0,989 & 0,994 \\
+pulse & 1,000 & 0,956 & 0,977 \\
+barrage & 1,000 & 0,978 & 0,989 \\
+\midrule
+\textbf{moyenne} & & & \textbf{0,982} \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Matrice de confusion sur la validation (lignes : vraie classe ; colonnes : classe prédite) et indicateurs par classe.}
+\label{fig:cnn-confusion}
+\end{figure}
+
+Les 90 trames sans brouilleur sont toutes reconnues : aucune fausse alarme. Les 8 erreurs se répartissent en deux familles :
+\begin{itemize}
+\item \textbf{5 brouilleurs pris pour « none »} (1 spot, 1 sweep, 1 pulse, 2 barrages) : des brouilleurs faibles, à peine visibles ;
+\item \textbf{3 pulses pris pour des spots} : un pulse étroit à fort rapport cyclique ressemble, sur 0,82\,ms, à une raie continue.
+\end{itemize}
+Le pulse est la classe la plus difficile (rappel 0,956), comme pour le SVM.
+
+\section{Analyse des erreurs}
+
+\subsection*{Selon la puissance du brouilleur}
+On mesure la puissance du brouilleur de deux façons : par rapport à notre signal (J/S) et par rapport au bruit de fond (JNR). Un J/S négatif signifie un brouilleur plus faible que notre signal ; un JNR faible, un brouilleur noyé dans le bruit. La figure~\ref{fig:jsrjnr} donne l'exactitude sur les 360 trames brouillées.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1,horizontal sep=1.5cm},
+  width=7.4cm,height=5cm,ymin=0.8,ymax=1.03,
+  ytick={0.8,0.85,0.9,0.95,1},yticklabels={80\,\%,85\,\%,90\,\%,95\,\%,100\,\%},
+  tick label style={font=\scriptsize},enlarge x limits=0.2,
+  ymajorgrids=true,grid style={gray!12}]
+\nextgroupplot[ybar,bar width=16pt,nodes near coords,nodes near coords style={font=\tiny},/pgf/number format/precision=3,symbolic x coords={<0,0--5,$\geq$5},xtick=data,xlabel={J/S (dB)},title={\small Selon le J/S}]
+\addplot[fill=vio!55,draw=acc] coordinates {(<0,0.885) (0--5,0.967) ($\geq$5,1.0)};
+\nextgroupplot[ybar,bar width=14pt,nodes near coords,nodes near coords style={font=\tiny},/pgf/number format/precision=3,symbolic x coords={0--5,5--10,10--20,20--30,>30},xtick=data,xlabel={JNR (dB)},title={\small Selon le JNR}]
+\addplot[fill=cya!55,draw=cya!70!black] coordinates {(0--5,0.867) (5--10,0.9) (10--20,0.973) (20--30,0.990) (>30,0.994)};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Exactitude du CNN sur les trames brouillées de la validation. Effectifs : J/S 52 / 61 / 247 trames ; JNR 15 / 20 / 73 / 97 / 155 trames.}
+\label{fig:jsrjnr}
+\end{figure}
+
+L'exactitude croît avec la puissance du brouilleur. Les 8 erreurs ont toutes un J/S inférieur ou égal à 2,3\,dB (tableau~\ref{tab:cnn-erreurs}) ; dès que le brouilleur dépasse notre signal de 5\,dB (environ 3 fois plus puissant), aucune trame n'est mal classée. Les erreurs concernent donc les brouilleurs les moins gênants, et jamais les plus dangereux.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Vraie classe & Prédite & J/S (dB) & JNR (dB) & Confiance \\
+\midrule
+spot & none & $-2{,}2$ & 5,1 & 0,41 \\
+pulse & spot & 1,1 & 31,4 & 0,49 \\
+pulse & spot & $-3{,}2$ & 12,1 & 0,69 \\
+sweep & none & $-3{,}4$ & 8,2 & 0,65 \\
+barrage & none & $-4{,}1$ & 1,5 & 0,92 \\
+pulse & none & 2,3 & 14,2 & 0,87 \\
+barrage & none & $-3{,}4$ & 1,5 & 0,69 \\
+pulse & spot & $-3{,}3$ & 20,9 & 0,60 \\
+\bottomrule
+\end{tabular}
+\caption{Les 8 erreurs du CNN sur la validation, avec la confiance du modèle (probabilité de la classe prédite).}
+\label{tab:cnn-erreurs}
+\end{table}
+
+\subsection*{Le modèle sait quand il doute}
+La confiance moyenne du CNN est de 0,99, mais seulement de 0,67 sur ses erreurs. Six erreurs sur huit ont une confiance inférieure au seuil $\tau = 0{,}7$ du moteur de décision : dans le système complet, ces trames déclencheraient le mode sûr au lieu d'une parade erronée. Les deux erreurs restantes (confiance 0,87 et 0,92) sont un pulse et un barrage de faible J/S pris pour « none ».
+
+\subsection*{Où regarde le réseau : Grad-CAM}
+Un bon score ne garantit pas que le réseau s'appuie sur les bons indices. La méthode Grad-CAM colore, sur la dernière couche convolutive, les zones de la trame qui ont le plus contribué à la décision. La figure~\ref{fig:gradcam} montre que l'attention se porte sur le brouilleur : la raie du spot, les diagonales du sweep, les salves du pulse et le bord du bloc pour le barrage. Pour une trame sans brouilleur, le réseau regarde notre propre signal.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{cnn/gradcam.jpg}
+\caption{Grad-CAM : en haut, les trames ; en bas, les zones qui ont le plus compté dans la décision (rouge).}
+\label{fig:gradcam}
+\end{figure}
+
+\section{Limites du CNN}
+\begin{itemize}
+\item \textbf{Le CNN n'a pas été évalué sur le jeu de test}, ni sur les 5 jeux de test indépendants : tous ses résultats portent sur la validation, qui a aussi servi à l'arrêt anticipé et à la calibration. Ils sont donc légèrement optimistes. L'évaluation sur le test, utilisé une seule fois, est la prochaine étape.
+\item Le temps de calcul par trame n'a pas été mesuré ; seul le nombre d'opérations (environ 118 millions) est connu.
+\end{itemize}

@@ -1,0 +1,99 @@
+\chapter{Le moteur de décision}
+\label{ch:decision}
+
+Le moteur (\code{decision/engine.py}) transforme les cinq probabilités et les paramètres estimés en une action. Il ne dépend
+pas du modèle : les probabilités du CNN y entrent sans modification.
+
+\section{Les règles}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=2mm]},
+  q/.style={draw=accent, fill=fondgris, rounded corners=2pt, align=center, text width=2.6cm, minimum height=0.95cm},
+  act/.style={draw=accent, rounded corners=2pt, fill=white, align=center, text width=4.1cm, minimum height=0.56cm},
+  et/.style={font=\scriptsize, fill=white, inner sep=1.2pt}]
+\node[q] (g) at (0,0) {Confiance\\ $p_{\max}\geq\tau = 0{,}7$ ?};
+\node[act] (safe)  at (9.2,2.45) {\code{SAFE\_ROBUST\_MODE}};
+\node[act] (none)  at (9.2,1.7) {\code{NO\_ACTION}};
+\node[act] (spot)  at (9.2,0.95) {\code{RETIRE\_CHANNEL}};
+\node[act] (sweep) at (9.2,0.2) {\code{HOP\_ADAPT\_TO\_SWEEP}};
+\node[act] (gaps)  at (9.2,-0.75) {\code{TX\_IN\_GAPS}};
+\node[act] (tspot) at (9.2,-1.5) {\code{TREAT\_AS\_SPOT}};
+\node[act] (drone) at (9.2,-2.45) {\code{RELAY\_VIA\_DRONE}};
+\node[act] (spread)at (9.2,-3.2) {\code{SPREAD\_LOW\_RATE}};
+\node[q] (p) at (3.7,-1.12) {Rapport cyclique\\ $d\leq0{,}5$ ?};
+\node[q] (b) at (3.7,-2.82) {Type barrage :\\ drone disponible ?};
+\node[q, text width=1.4cm] (v) at (13.3,-0.37) {Vote\\ 3 sur 5};
+\draw[->,dashed] (g.north) |- node[et,pos=0.75]{non} (safe.west);
+\draw[->] ([yshift=9pt]g.east) -- ++(0.25,0) |- node[et,pos=0.78]{none} (none.west);
+\draw[->] ([yshift=4pt]g.east) -- ++(0.45,0) |- node[et,pos=0.77]{spot} (spot.west);
+\draw[->] ([yshift=-3pt]g.east) -- ++(0.65,0) |- node[et,pos=0.76]{sweep} (sweep.west);
+\draw[->] ([xshift=12pt]g.south) |- node[et,pos=0.72]{pulse} (p.west);
+\draw[->] ([xshift=-12pt]g.south) |- node[et,pos=0.75]{barrage} (b.west);
+\draw[->] ([yshift=5pt]p.east) -- ++(0.35,0) |- node[et,pos=0.72]{oui} (gaps.west);
+\draw[->] ([yshift=-5pt]p.east) -- ++(0.35,0) |- node[et,pos=0.72]{non, étroit} (tspot.west);
+\draw[->] (p.south) -- node[et]{non, large} (b.north);
+\draw[->] ([yshift=5pt]b.east) -- ++(0.35,0) |- node[et,pos=0.72]{oui} (drone.west);
+\draw[->] ([yshift=-5pt]b.east) -- ++(0.35,0) |- node[et,pos=0.72]{non} (spread.west);
+\foreach \n in {safe,none,spot,sweep,gaps,tspot,drone,spread} \draw (\n.east) -- ++(0.4,0);
+\draw ([xshift=0.4cm]safe.east) -- ([xshift=0.4cm]spread.east);
+\draw[->] ([xshift=0.4cm]safe.east |- v.west) -- (v.west);
+\end{tikzpicture}
+\caption{Logique du moteur de décision. « Étroit » et « large » sont séparés à 0,5 de la bande. Un désaccord avec un second
+modèle mène aussi au mode sûr.}
+\label{fig:moteur}
+\end{figure}
+
+\section{Le seuil de confiance}
+Si la probabilité la plus haute est inférieure à $\tau$, le moteur ne fait pas confiance à la classe et passe en mode robuste :
+un mode étalé, plus résistant, mais qui coûte $7/8$ du débit. Le seuil est choisi sur la validation.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$\tau$ & 0,5 & 0,6 & \textbf{0,7} & 0,8 & 0,9 \\
+\midrule
+Trames en mode sûr & 0,4~\% & 0,9~\% & \textbf{2,7~\%} & 4,4~\% & 9,8~\% \\
+Mauvaises actions & 1,3~\% & 0,9~\% & \textbf{0,4~\%} & 0,4~\% & 0,2~\% \\
+\bottomrule
+\end{tabular}
+\caption{Effet du seuil $\tau$ sur la validation. Une mauvaise action diffère de celle qu'aurait choisie un classifieur
+parfait, hors mode sûr.}
+\label{tab:tau}
+\end{table}
+
+À 0,5, les mauvaises réactions sont trois fois plus nombreuses ; à 0,9, la liaison passe 10~\% du temps en mode lent. Entre
+0,7 et 0,8, on paie du mode sûr sans réduire les erreurs : $\tau = 0{,}7$ est le bon compromis.
+
+\section{Le vote 3 sur 5}
+Une trame isolée mal classée ne doit pas faire changer la radio de mode. L'action active ne change que si 3 des 5 dernières
+trames demandent la même. Le coût est un retard d'environ $3\times0{,}82 \approx 2{,}5$~ms à chaque changement de
+brouilleur. Réserve importante : un brouilleur faible reste faible d'une trame à l'autre, donc ses erreurs se répètent, et le
+vote protège moins bien dans ce cas.
+
+\section{Des erreurs de classification aux erreurs d'action}
+Ce qui compte pour la liaison n'est pas la classe mais l'action. Le tableau~\ref{tab:erreurs} suit les 7 trames de test mal
+classées par le SVM.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llcclll@{}}
+\toprule
+Vraie & Prédite & $p_{\max}$ & JNR (dB) & Action choisie & Action idéale & Bilan \\
+\midrule
+spot & barrage & 0,29 & 9,3 & mode sûr & retrait du canal & rattrapée \\
+pulse & none & 0,36 & 1,6 & mode sûr & traiter comme spot & rattrapée \\
+pulse & none & 0,58 & 0,6 & mode sûr & traiter comme spot & rattrapée \\
+pulse & barrage & 0,44 & 1,5 & mode sûr & émettre dans les silences & rattrapée \\
+none & spot & 0,64 & -- & mode sûr & aucune & rattrapée \\
+none & spot & 0,75 & -- & retrait du canal & aucune & \textbf{fausse} \\
+pulse & spot & 0,91 & 13,3 & retrait du canal & émettre dans les silences & \textbf{fausse} \\
+\bottomrule
+\end{tabular}
+\caption{Les 7 erreurs du SVM sur le test et l'action qui en résulte.}
+\label{tab:erreurs}
+\end{table}
+
+\textbf{Cinq erreurs sur sept sont rattrapées par le seuil de confiance} ; deux seulement deviennent une mauvaise action, et
+elles coûtent peu : retirer un canal propre ne fait perdre qu'un canal, et retirer le canal d'un pulse étroit protège tout
+de même la liaison. Le modèle « sait » souvent quand il ne sait pas, et le moteur en tient compte.

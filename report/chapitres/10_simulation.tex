@@ -1,0 +1,96 @@
+\chapter{Simulation de la liaison}
+\label{ch:simulation}
+
+\section{Objectif}
+Le système reconnaît et mesure bien les brouilleurs. Le but final est pourtant autre : que les messages passent. La simulation
+ferme la boucle \emph{classer, décider, émettre} et mesure le \textbf{débit utile} : la part des données réellement
+délivrées (1 : tout passe à plein débit ; 0 : rien ne passe). Quatre stratégies sont comparées sur les mêmes trames :
+\begin{itemize}
+\item \textbf{aucune réaction} : une radio ordinaire qui ignore le brouilleur ;
+\item \textbf{toujours robuste} : une radio en permanence en mode étalé, résistant mais lent ;
+\item \textbf{SVM + moteur} : notre système complet ;
+\item \textbf{oracle} : le même moteur avec la vraie classe. C'est le maximum atteignable ; l'écart avec notre système mesure
+le coût des erreurs de classification.
+\end{itemize}
+
+\section{Modèle de liaison}
+Le modèle est volontairement simple :
+\begin{itemize}
+\item la liaison saute sur 8 canaux de 2,5~MHz, un paquet par créneau, avec un RSB de 20~dB par canal ;
+\item un paquet passe si $\mathrm{RSIB}\geq10$~dB en mode normal (débit 1), ou $\geq-5$~dB en mode robuste (débit $1/8$) ;
+\item le relais par drone atténue le brouilleur de 20~dB, une hypothèse qui représente une antenne directive ;
+\item chaque créneau \textbf{rejoue une vraie trame} du jeu de test : sa prédiction SVM enregistrée et ses paramètres estimés
+alimentent le moteur et le vote ; ses étiquettes (J/S, bande, rapport cyclique) fixent la physique du brouilleur ;
+\item un sweep met toute sa puissance dans le canal qu'il traverse ; un pulse émet à pleine puissance une fraction $d$ du temps.
+\end{itemize}
+
+\section{Résultats}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Brouilleur & Aucune réaction & Toujours robuste & \textbf{SVM + moteur} & Oracle \\
+\midrule
+none & 1,000 & 0,125 & \textbf{1,000} & 1,000 \\
+spot & 0,849 & 0,113 & \textbf{0,999} & 0,999 \\
+sweep & 0,210 & 0,061 & \textbf{0,866} & 0,867 \\
+pulse & 0,488 & 0,093 & \textbf{0,671} & 0,724 \\
+barrage & 0,118 & 0,084 & \textbf{0,783} & 0,804 \\
+\midrule
+\textbf{moyenne} & 0,533 & 0,095 & \textbf{0,864} & 0,879 \\
+\bottomrule
+\end{tabular}
+\caption{Débit utile moyen sur le jeu de test (graine 0).}
+\label{tab:sim}
+\end{table}
+
+\paragraph{Réagir paie.} Le débit utile moyen passe de \textbf{0,53} à \textbf{0,86}, à 1,5 point de l'oracle (0,88). Les erreurs
+de classification ne coûtent presque rien : la plupart concernent des brouilleurs faibles ou déclenchent le mode sûr.
+
+\paragraph{La prudence aveugle ne paie pas.} Rester toujours en mode robuste ne donne que 0,10, car le débit est divisé par 8
+même sans brouilleur. Ce mode est un plan de secours.
+
+\paragraph{Par brouilleur.} Les plus grands gains viennent des brouilleurs les plus destructeurs, le sweep et le barrage. Le spot
+gêne peu, car il ne bloque qu'un canal sur huit. Le pulse reste le cas le plus faible, même pour l'oracle (0,72).
+
+\section{Influence de la puissance du brouilleur}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{gen/goodput_jsr.pdf}
+\caption{Débit utile en fonction du J/S. Les pointillés du barrage sont les limites prévues par le calcul.}
+\label{fig:goodput}
+\end{figure}
+
+Contre le spot et le sweep, le débit tient quelle que soit la puissance du brouilleur. Contre le barrage, le SVM et l'oracle
+tombent \emph{au même point}, vers 18~dB : ce n'est pas une erreur de l'IA, mais la limite de la parade, et le calcul la
+prévoit. Un barrage d'environ 17,5~MHz ne met dans notre canal de 2,5~MHz qu'un septième de sa puissance, soit $-8{,}5$~dB.
+Il doit rester 10~dB sous notre signal en mode normal, mais peut le dépasser de 5~dB en mode robuste :
+\begin{align}
+  \text{relais par drone : } & \JSR - 8{,}5 - 20 \leq -10 \ \Rightarrow\ \JSR \lesssim 18~\text{dB},\\
+  \text{mode robuste : } & \JSR - 8{,}5 \leq 5 \ \Rightarrow\ \JSR \lesssim 13{,}5~\text{dB}.
+\end{align}
+Au-delà, deux leviers sont les plus prometteurs : combiner relais et étalement (environ $+15$~dB, au prix du débit), et
+utiliser les 5 à 20~\% de la bande que le barrage laisse libres.
+
+\section{Chronologie d'un scénario}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\textwidth]{gen/chronologie.pdf}
+\caption{De haut en bas : brouilleur réel et prédit, action après vote, débit utile (moyenne glissante sur 10 créneaux).}
+\label{fig:chrono}
+\end{figure}
+
+La figure~\ref{fig:chrono} enchaîne les brouilleurs par séquences de 40 créneaux. Le moteur choisit la bonne parade pour
+chacun. À chaque changement, le vote ajoute un retard de 3 créneaux ; en échange, une erreur isolée du classifieur (les pics
+de la première ligne) ne change pas l'action. Débit moyen : 0,50 sans réaction, \textbf{0,89} avec notre système, 0,91 pour
+l'oracle.
+
+\section{Réglage et raccourcis du modèle}
+\begin{itemize}
+\item \textbf{Seuil de rapport cyclique.} Testé de 0,3 à 0,8 sur la validation, il change à peine le débit des pulses (0,76 à
+0,79). La simulation utilise le meilleur point, 0,3 ; le moteur garde 0,5, car l'écart est de l'ordre du hasard.
+\item Les seuils de RSIB sont des valeurs théoriques, pas celles d'un vrai modem.
+\item Le retrait utilise les canaux réellement touchés, et l'adaptation au sweep suppose son passage connu.
+\item Le drone est toujours disponible. Un brouilleur aéroporté, dans le faisceau de son antenne, n'est pas modélisé.
+\item Le CNN n'a pas été simulé. Changer de graine fait varier les moyennes d'environ 0,01.
+\end{itemize}

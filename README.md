@@ -30,6 +30,9 @@
 
 </div>
 
+<p align="center"><img src="assets/signal_processing.gif" width="800" alt="From the raw radio signal to the SVM decision"></p>
+<p align="center"><sub>From the received signal to a decision: one Fourier transform per window builds the spectrogram, 3&times;3 filters pick out each jammer's shape, and the SVM reads 22 measurements to choose the countermeasure. Real frames from our generator, real SVM output.</sub></p>
+
 ---
 
 ## Overview
@@ -223,6 +226,9 @@ The [`cases/`](cases) folder holds four interactive **three.js** scenes, one per
 the AI detecting it, then shows the countermeasure (channel retired, hop around the sweep, transmit in the gaps,
 drone relay). [`presentation/soutenance.html`](presentation/soutenance.html) is the interactive defence deck,
 which embeds these scenes.
+
+<p align="center"><img src="assets/cases.gif" width="800" alt="The four cases: attack, what the AI sees, countermeasure"></p>
+<p align="center"><sub>The four cases, cut from the 3D scenes: the attack, what the AI sees (with a real generated frame and the SVM's answer), then the countermeasure. The barrage case goes further: spread spectrum, drone relay, locating the jammer and the launcher's response.</sub></p>
 
 <p align="center">
   <img src="assets/scene_spot.jpg" width="440" alt="Spot case: channel 5 retired">

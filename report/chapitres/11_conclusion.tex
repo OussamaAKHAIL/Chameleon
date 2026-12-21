@@ -1,0 +1,48 @@
+\chapter{Discussion et conclusion}
+\label{ch:conclusion}
+
+\section{Ce que montrent les résultats}
+\paragraph{Le système reconnaît le brouilleur.} Deux classifieurs indépendants arrivent au même niveau : 98,4~\% sur le test pour
+le SVM, 98,2~\% sur la validation pour le CNN, sans différence significative. Le SVM garde 97,1~\% sur cinq ensembles jamais
+vus. Les erreurs ont une cause physique : surtout des brouilleurs faibles, sur lesquels les deux modèles sont le plus souvent
+peu confiants.
+
+\paragraph{Il le mesure.} Rapport cyclique, largeur et période sont fiables dès que le brouilleur dépasse nettement le bruit
+(JNR $\geq 10$~dB).
+
+\paragraph{Il riposte.} Chaque type a sa parade, et le seuil de confiance transforme 5 erreurs sur 7 en simple prudence. En
+simulation, la liaison délivre 86~\% de son débit, contre 53~\% sans réaction.
+
+\section{Limites}
+\begin{itemize}
+  \item \textbf{Tout est synthétique.} Ni trajets multiples, ni défauts matériels, ni saturation du récepteur : les résultats sont
+        sans doute optimistes. Aucun jeu réel trouvé ne permettait de tester les cinq classes.
+  \item \textbf{Brouilleurs non couverts} : bande partielle, brouilleur suiveur, deux brouilleurs à la fois. Un brouilleur inconnu
+        serait forcé dans l'une des cinq classes ; seul le seuil de confiance protège alors la liaison.
+  \item \textbf{Conditions de déploiement.} Les classes sont définies pour une tranche de 20~MHz et une STFT fixe. Une autre radio
+        demanderait de rééchantillonner, ou de régénérer les données et de ré-entraîner.
+  \item \textbf{Évaluation.} Le CNN n'a été évalué que sur la validation, qui a aussi servi à l'arrêter et à le calibrer. Avec 90
+        trames sans brouilleur par ensemble, le taux de fausse alarme n'est connu que par pas d'environ 1~\%.
+  \item \textbf{Temps réel.} Le prototype Python prend 3,6~ms par trame de 0,82~ms.
+  \item \textbf{Liaison simplifiée.} Le gain du drone est supposé, et un barrage de plus de 18~dB de J/S met en échec toutes les
+        parades.
+\end{itemize}
+
+\section{Perspectives}
+\begin{enumerate}
+  \item Évaluer le CNN sur le test et sur les cinq ensembles indépendants, puis mesurer son temps de calcul.
+  \item Combiner les deux modèles, qui ne se trompent ensemble que sur 2 trames sur 450 : un désaccord déclencherait le mode sûr.
+  \item Capturer de vrais signaux avec une radio logicielle, en câble ou en chambre, et mesurer l'écart au synthétique.
+  \item Enrichir le générateur (trajets multiples, défauts matériels, nouveaux brouilleurs, classe « inconnu ») et corriger
+        l'estimation de la période des balayages lents.
+  \item Combiner relais et étalement contre les barrages les plus forts, et porter la chaîne sur une cible embarquée.
+\end{enumerate}
+
+\section{Conclusion}
+\nomsol{} relie l'intelligence artificielle au génie électrique sur un problème concret : garder une liaison radio en vie sous
+brouillage. À partir d'une suite de transformées de Fourier, il reconnaît le brouilleur, le mesure, choisit une parade et rend
+à la liaison la plus grande part de son débit, à 1,5 point d'un classifieur parfait.
+
+L'enseignement principal dépasse le chiffre d'exactitude. Un système d'IA utile en télécommunications doit être jugé sur ce que
+ses erreurs coûtent, et doit savoir dire quand il ne sait pas. La prochaine étape décisive est la confrontation à des signaux
+réels.

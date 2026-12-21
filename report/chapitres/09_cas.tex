@@ -1,0 +1,178 @@
+\chapter{Les quatre cas, de l'attaque à la parade}
+\label{ch:cas}
+
+Ce chapitre déroule chaque cas du début à la fin : ce que fait le brouilleur, ce que l'IA voit, ce que le système décide, et
+comment la liaison est rétablie. Les images viennent de nos quatre scènes 3D interactives (dossier \code{cases/}) ; elles
+montrent dix canaux pour la lisibilité, alors que la simulation du chapitre~\ref{ch:simulation} en utilise huit.
+
+\section{Point de départ : une liaison à saut de fréquence}
+Deux camions, A et B, changent de canal ensemble, en permanence (figure~\ref{fig:normal}a). Les deux radios calculent la
+même suite pseudo-aléatoire à partir d'une \textbf{clé secrète partagée} et d'une \textbf{horloge commune}. La suite n'est
+jamais transmise : sans la clé, le brouilleur ne peut pas prédire le prochain canal.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{scenes/a_normal.png}\caption{Communication normale.}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{scenes/n_commit.png}\caption{Changement de plan, juste avant l'instant $T$.}\end{subfigure}
+\caption{Le tube épais est le canal utilisé ; les prochains canaux sont affichés au-dessus de chaque camion.}
+\label{fig:normal}
+\end{figure}
+
+\paragraph{Réagir ensemble, ou pas du tout.} Si un seul camion changeait de plan, la liaison serait perdue. Toute parade suit
+donc le même protocole : A propose un nouveau plan, désigné par un numéro et jamais par une fréquence ; B confirme ; les
+deux l'appliquent au même instant $T$ (figure~\ref{fig:normal}b). Sans confirmation, rien ne change.
+
+\paragraph{Ce que l'IA voit.} La radio observe le spectre en permanence. Nos propres sauts y sont de petits blocs dispersés, et
+chaque brouilleur y laisse une signature différente (figure~\ref{fig:ecrans}). C'est le point de départ de chaque cas.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{.24\textwidth}\centering\includegraphics[width=\linewidth]{scenes/c_ia_spot.png}\caption{Spot : une ligne.}\end{subfigure}\hfill
+\begin{subfigure}{.24\textwidth}\centering\includegraphics[width=\linewidth]{scenes/g_ia_sweep.png}\caption{Sweep : des diagonales.}\end{subfigure}\hfill
+\begin{subfigure}{.24\textwidth}\centering\includegraphics[width=\linewidth]{scenes/o_ia_pulse.png}\caption{Pulse : des colonnes.}\end{subfigure}\hfill
+\begin{subfigure}{.24\textwidth}\centering\includegraphics[width=\linewidth]{scenes/p_ia_barrage.png}\caption{Barrage : un bloc.}\end{subfigure}
+\caption{L'écran de la radio dans nos scènes 3D (illustration) : temps en abscisse, canaux en ordonnée, brouilleur en sombre.}
+\label{fig:ecrans}
+\end{figure}
+
+\section{Cas 1 : spot}
+\paragraph{L'attaque.} Le brouilleur met toute sa puissance sur un seul canal, le canal 5. Un saut sur dix tombe dessus et est
+perdu ; les neuf autres canaux restent propres.
+
+\paragraph{Ce que voit l'IA.} Une ligne horizontale continue, toujours à la même fréquence. Dans les mesures, toute la
+puissance est dans quelques cases : \code{psd\_par\_db} est très haut et \code{sfm} proche de 0. Le SVM répond \textbf{spot}.
+
+\paragraph{La parade : retirer le canal.} Le moteur choisit \code{RETIRE\_CHANNEL}. Selon le protocole ci-dessus, les deux
+radios retirent le canal 5 de leur suite au même instant. Le brouilleur continue d'émettre, mais sur un canal que plus
+personne n'utilise. \emph{Dans la simulation, le débit utile passe de 0,85 à 1,00.}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{.49\textwidth}\centering\includegraphics[width=\linewidth]{scenes/b_spot.png}\caption{L'attaque : le canal 5 est occupé.}\end{subfigure}\hfill
+\begin{subfigure}{.49\textwidth}\centering\includegraphics[width=\linewidth]{scenes/d_spot_retire.png}\caption{La parade : le canal 5 est retiré.}\end{subfigure}
+\caption{Cas 1, spot.}
+\label{fig:cas1}
+\end{figure}
+
+\paragraph{Et s'il nous suit ?} Un brouilleur qui écoute puis se réaccorde à chaque saut est battu en sautant plus vite que
+lui. S'il suit encore, l'antenne peut creuser un trou dans sa direction, à condition qu'il ne soit pas dans l'axe des deux
+camions. Ce plan de secours est conceptuel.
+
+\section{Cas 2 : sweep}
+\paragraph{L'attaque.} Une raie étroite mais puissante balaie toute la bande, encore et encore. À chaque instant elle ne
+touche qu'un canal, mais elle finit par passer partout : retirer un canal ne sert à rien.
+
+\paragraph{Ce que voit l'IA.} Des diagonales à intervalle régulier. La trajectoire du pic est continue
+(\code{track\_continuity} proche de 1), périodique (\code{acf\_peak}) et l'énergie ne fait que passer (\code{sk\_max} très
+élevé). Le SVM répond \textbf{sweep}, sans aucune erreur sur le test.
+
+\paragraph{La parade : se caler sur le balayage.} L'estimateur mesure la période du balayage : on sait alors où il sera. Le
+moteur choisit \code{HOP\_ADAPT\_TO\_SWEEP} : les deux radios adoptent un plan qui évite à chaque saut les canaux que le
+balayage va traverser. Quand il arrive sur un canal, les deux camions sont déjà ailleurs (figure~\ref{fig:cas2}b).
+\emph{Le débit utile passe de 0,21 à 0,87.}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{.44\textwidth}\centering\includegraphics[width=\linewidth]{scenes/f_sweep.png}\caption{L'attaque : un canal à la fois.}\end{subfigure}\hfill
+\begin{subfigure}{.44\textwidth}\centering\includegraphics[width=\linewidth]{scenes/sweep_safe.png}\caption{La parade : les camions sont déjà ailleurs.}\end{subfigure}
+\caption{Cas 2, sweep.}
+\label{fig:cas2}
+\end{figure}
+
+\paragraph{Réparer les blocs touchés.} Le message est découpé en blocs, protégé par un code correcteur (FEC), puis
+\emph{mélangé} avant l'envoi. Un passage du balayage détruit des blocs voisins ; une fois remis dans l'ordre, les trous sont
+dispersés, et le code reconstruit les blocs manquants. Cette protection, utile aussi contre le pulse, est illustrée dans la
+scène 3D mais pas simulée.
+
+\section{Cas 3 : pulse}
+\paragraph{L'attaque.} Le brouilleur émet par rafales. Pendant l'impulsion, la liaison est brouillée ; entre deux impulsions,
+tout est propre.
+
+\paragraph{Ce que voit l'IA.} Des colonnes verticales séparées par des silences. L'enveloppe de puissance a deux niveaux nets
+(\code{otsu\_eta} proche de 1, contraste médian de 10,5~dB). Le SVM répond \textbf{pulse}. C'est la classe la plus
+difficile : une impulsion faible se perd dans le bruit, un pulse presque continu ressemble à un spot ou à un barrage.
+
+\paragraph{La parade dépend de deux nombres.} C'est le seul cas où le moteur a besoin de plus que le type : il lit le rapport
+cyclique et la largeur.
+\begin{itemize}
+  \item \textbf{Actif peu de temps} ($d \leq 0{,}5$, par exemple 25~\%) : \code{TX\_IN\_GAPS}. Les camions se taisent pendant
+        les impulsions et parlent dans les silences.
+  \item \textbf{Presque continu et étroit} (par exemple $d$ de 80~\%) : il n'y a plus assez de silence. On le traite comme un
+        spot, en retirant son canal (\code{TREAT\_AS\_SPOT}).
+  \item \textbf{Presque continu et large} : tous les canaux sont touchés presque tout le temps. On le traite comme un barrage :
+        relais par drone s'il est disponible, sinon signal étalé à bas débit. La figure~\ref{fig:cas3}d montre ce second choix.
+\end{itemize}
+\emph{Le débit utile passe de 0,49 à 0,67.} Le résultat reste le plus faible des quatre : parler dans les silences perd le
+temps des impulsions, et les pulses faibles pris pour none ne déclenchent aucune parade.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{.47\textwidth}\centering\includegraphics[width=\linewidth]{scenes/pulse_on.png}\caption{Pendant l'impulsion : paquet perdu.}\end{subfigure}\hfill
+\begin{subfigure}{.47\textwidth}\centering\includegraphics[width=\linewidth]{scenes/pulse_gap.png}\caption{Dans le silence : on parle.}\end{subfigure}\\[3pt]
+\begin{subfigure}{.47\textwidth}\centering\includegraphics[width=\linewidth]{scenes/pulse_narrow.png}\caption{Presque continu, étroit : canal 5 retiré.}\end{subfigure}\hfill
+\begin{subfigure}{.47\textwidth}\centering\includegraphics[width=\linewidth]{scenes/pulse_wide.png}\caption{Presque continu, large : signal étalé.}\end{subfigure}
+\caption{Cas 3, pulse : trois parades selon le rapport cyclique et la largeur.}
+\label{fig:cas3}
+\end{figure}
+
+\section{Cas 4 : barrage}
+\paragraph{L'attaque.} Le bruit couvre tous les canaux à la fois : changer de canal ne sert plus à rien. Sa faiblesse est que sa
+puissance est partagée entre tous les canaux, donc plus faible sur chacun.
+
+\paragraph{Ce que voit l'IA.} Un bloc plein, sans interruption. Le spectre est large (\code{est\_occupied\_bw\_frac} vers 0,9)
+et plat (\code{sfm} au plus haut), sans aucun pic. Le SVM répond \textbf{barrage}.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{.50\textwidth}\centering\includegraphics[width=\linewidth]{scenes/i_barrage.png}\caption{L'attaque : tous les canaux.}\end{subfigure}\hfill
+\begin{subfigure}{.29\textwidth}\centering\includegraphics[width=\linewidth]{scenes/m_spread.png}\caption{Premier recours : l'étalement.}\end{subfigure}
+\caption{Cas 4, barrage : l'attaque et le premier recours.}
+\label{fig:cas4}
+\end{figure}
+
+\paragraph{Les parades, de la plus simple à la plus efficace.}
+\begin{enumerate}
+  \item \textbf{Étaler le signal} (\code{SPREAD\_LOW\_RATE}). L'émetteur étale le message sur toute la bande avec un code secret ;
+        le récepteur le resserre avec le même code, et il ressort du bruit (figure~\ref{fig:cas4}b). Le message passe, mais
+        huit fois plus lentement.
+  \item \textbf{Creuser un trou vers le brouilleur.} Les antennes gardent leur force vers le partenaire et s'annulent vers le
+        brouilleur (figure~\ref{fig:espace}a). Si le brouilleur se place \emph{entre} les deux camions, ce creux couperait aussi
+        le partenaire : cette défense ne marche plus.
+  \item \textbf{Changer de bande.} Les messages essentiels passent sur une bande basse que le barrage ne couvre pas, à très
+        faible débit.
+  \item \textbf{Passer par le drone} (\code{RELAY\_VIA\_DRONE}), la parade choisie par le moteur. Le drone relaie le message
+        au-dessus de la zone brouillée (figure~\ref{fig:espace}b), et l'antenne directive de ce relais atténue un brouilleur
+        resté au sol. \emph{Le débit utile passe de 0,12 à 0,78.}
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{.42\textwidth}\centering\includegraphics[width=\linewidth]{scenes/j_null.png}\caption{Creux d'antenne vers le brouilleur.}\end{subfigure}\hfill
+\begin{subfigure}{.19\textwidth}\centering\includegraphics[width=\linewidth]{scenes/l_relay.png}\caption{Relais.}\end{subfigure}\hfill
+\begin{subfigure}{.36\textwidth}\centering\includegraphics[width=\linewidth]{scenes/k_locate.png}\caption{Localisation par trois mesures.}\end{subfigure}
+\caption{Cas 4 : les parades spatiales, puis la localisation du brouilleur.}
+\label{fig:espace}
+\end{figure}
+
+\paragraph{Localiser le brouilleur.} Un barrage émet fort et sans arrêt : c'est le plus facile à repérer. Chaque camion mesure la
+puissance reçue, ce qui donne un cercle autour de lui. Les deux cercles se croisent en deux points ; la mesure du drone, prise
+d'un autre angle, élimine le faux (figure~\ref{fig:espace}c). La scène 3D se termine par la transmission de cette position à
+un lanceur au sol, qui neutralise le brouilleur. Localisation et riposte sont des illustrations : elles ne sont ni
+programmées ni évaluées dans ce projet.
+
+\section{Synthèse}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X X c@{}}
+\toprule
+Cas & Signature vue par l'IA & Mesure utile & Parade du moteur & Débit utile \\
+\midrule
+Spot & ligne fixe et fine & -- & retirer le canal & 0,85 $\to$ 1,00 \\
+Sweep & diagonales périodiques & période & se caler sur le balayage & 0,21 $\to$ 0,87 \\
+Pulse & colonnes et silences & rapport cyclique, largeur & silences, canal retiré ou relais & 0,49 $\to$ 0,67 \\
+Barrage & bloc plein et plat & -- & relais par drone & 0,12 $\to$ 0,78 \\
+\bottomrule
+\end{tabularx}
+\caption{Les quatre cas en un coup d'œil. Débit utile : sans réaction, puis avec \nomsol{} (chapitre~\ref{ch:simulation}).}
+\label{tab:cas}
+\end{table}

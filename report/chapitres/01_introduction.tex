@@ -1,0 +1,89 @@
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Contexte}
+Une unité en mouvement dépend de ses liaisons radio : position des véhicules, ordres, données des capteurs. Ces
+liaisons passent par un milieu ouvert, le spectre électromagnétique, que l'adversaire peut occuper. Le moyen le plus
+direct de couper une liaison est le \emph{brouillage} : émettre volontairement du bruit assez puissant, dans la bande
+du récepteur, pour y noyer le signal utile \cite{adamy2001ew101,pirayesh2022survey}. Le brouillage est bon marché et
+reste efficace contre une liaison chiffrée : le chiffrement protège ce qui est dit, pas le fait de pouvoir le dire.
+
+Les radios tactiques modernes sont logicielles (SDR) : fréquence, forme d'onde et débit se changent en quelques
+millisecondes. Les parades existent donc (saut de fréquence, étalement, antennes orientables, relais)
+\cite{torrieri2018spread}. La difficulté est de choisir \emph{la bonne}, assez vite : chaque parade bat certains
+brouilleurs et échoue contre d'autres.
+
+\section{Problématique}
+On distingue quatre familles de brouilleurs \cite{grover2014jamming,pirayesh2022survey}, et chacune a une faiblesse
+différente, donc une parade différente (tableau~\ref{tab:reactions}).
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+Brouilleur & Ce qu'il fait, et sa faiblesse & Parade \\
+\midrule
+\textbf{Spot} & Toute sa puissance sur un canal étroit ; le reste de la bande est propre & Retirer le canal touché de la suite de saut \\
+\textbf{Sweep} & Une raie étroite balaie toute la bande, périodiquement ; à chaque instant, elle n'est qu'à un endroit & Se caler sur sa période, être là où il n'est pas \\
+\textbf{Pulse} & Émet par rafales, avec des silences entre elles & Parler dans les silences s'ils sont assez longs \\
+\textbf{Barrage} & Du bruit sur presque toute la bande, mais plus faible par hertz & Relais par drone, ou étalement à bas débit \\
+\bottomrule
+\end{tabularx}
+\caption{Les quatre brouilleurs et leur parade. Le chapitre~\ref{ch:cas} détaille chaque cas.}
+\label{tab:reactions}
+\end{table}
+
+\begin{encadre}[Question centrale]
+À partir d'une courte observation du spectre, peut-on \emph{détecter} un brouilleur, \emph{reconnaître} son type,
+\emph{estimer} ses paramètres et \emph{choisir} la contre-mesure, de façon fiable et assez rapide pour une radio
+tactique ? Et la liaison y gagne-t-elle réellement ?
+\end{encadre}
+
+L'intelligence artificielle a déjà montré qu'un modèle appris peut lire un spectre radio
+\cite{oshea2016conv,oshea2018overtheair}. Mais une bonne exactitude ne suffit pas : il faut savoir \emph{où} le
+modèle se trompe, ce que coûte une erreur, et ce qui se passe quand il n'est pas sûr de lui.
+
+\section{La solution proposée : \nomsol{}}
+Le caméléon observe son environnement et change de couleur pour s'y adapter. Notre système fait de même avec la
+liaison radio (figure~\ref{fig:chaine}) : \emph{observer} une trame de spectre, \emph{reconnaître} le brouilleur,
+\emph{mesurer} ses paramètres, \emph{décider} de la réaction, puis la \emph{coordonner} avec le véhicule partenaire.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.42cm, box/.style={draw=accent, fill=fondgris, rounded corners=2pt, align=center,
+  minimum height=1.3cm, text width=2.35cm, font=\small}, >={Stealth[length=2.2mm]}]
+\node[box] (a) {Antenne + SDR\\ I/Q, 20~MHz};
+\node[box, right=of a] (b) {STFT\\ spectrogramme\\ $128\times256$};
+\node[box, right=of b] (c) {Classifieur\\ SVM ou CNN\\ \emph{quel type ?}};
+\node[box, right=of c] (d) {Estimateurs\\ \emph{avec quels}\\ \emph{paramètres ?}};
+\node[box, right=of d] (e) {Moteur de\\ décision\\ + vote 3 sur 5};
+\draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\node[box, below=0.5cm of e, minimum height=0.8cm] (f) {Contre-mesure};
+\draw[->] (e)--(f);
+\draw[->, dashed] (b.south) |- ([yshift=-0.35cm]c.south) -| (d.south);
+\draw[->, dashed] (c.north) |- ([yshift=0.3cm]d.north) node[pos=0.75, above, font=\scriptsize]{probabilités des 5 classes} -| (e.north);
+\end{tikzpicture}
+\caption{La chaîne \nomsol{}, de l'antenne à la contre-mesure.}
+\label{fig:chaine}
+\end{figure}
+
+\section{Objectifs et contributions}
+\begin{itemize}
+  \item Un \textbf{générateur} de signaux fondé sur la physique, vérifié par mesure : 3000 trames d'entraînement et
+        cinq ensembles de test indépendants (chapitre~\ref{ch:donnees}).
+  \item Deux \textbf{classifieurs} indépendants : un SVM sur des caractéristiques physiques (chapitre~\ref{ch:svm}) et
+        un CNN sur le spectrogramme (chapitre~\ref{ch:cnn}), puis leur comparaison (chapitre~\ref{ch:comparaison}).
+  \item Des \textbf{estimateurs} de paramètres validés contre la vérité du générateur (chapitre~\ref{ch:estimateurs})
+        et un \textbf{moteur de décision} prudent (chapitre~\ref{ch:decision}).
+  \item L'étude des \textbf{quatre cas}, de l'attaque à la liaison rétablie (chapitre~\ref{ch:cas}).
+  \item Une \textbf{simulation} de bout en bout qui mesure le débit utile gagné (chapitre~\ref{ch:simulation}).
+\end{itemize}
+Le chapitre~\ref{ch:theorie} rappelle la théorie utilisée et le chapitre~\ref{ch:conclusion} discute les limites et
+conclut. Le code, les notebooks et les scènes 3D sont sur GitHub :
+\url{https://github.com/OussamaAKHAIL/Chameleon}.
+
+\section{Ce qui est réalisé et ce qui reste conceptuel}
+Sont \textbf{réalisés et mesurés} : le générateur, le SVM, le CNN, les estimateurs, le moteur de décision et la
+simulation de liaison. Restent \textbf{conceptuels}, illustrés par nos scènes 3D : la synchronisation entre véhicules,
+le creux d'antenne, la localisation et le drone, qui n'apparaît dans la simulation que par un gain supposé de 20~dB.
+Aucune radio réelle n'a été utilisée.

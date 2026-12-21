@@ -1,0 +1,115 @@
+\chapter{Fondements théoriques}
+\label{ch:theorie}
+
+\section{Le signal complexe en bande de base}
+Un signal radio centré sur la porteuse $f_c$ s'écrit
+\begin{equation}
+  s_{\mathrm{RF}}(t) = \operatorname{Re}\!\left\{ x(t)\, e^{j2\pi f_c t} \right\}, \qquad x(t) = I(t) + jQ(t),
+\end{equation}
+où $x(t)$ est l'\emph{enveloppe complexe} : toute l'information utile, sans la porteuse. Le récepteur SDR échantillonne
+$I$ et $Q$ à $f_s = 20$~MHz et voit donc la tranche $[f_c - 10, f_c + 10]$~MHz. Les fréquences de ce rapport, de $-10$
+à $+10$~MHz, sont \emph{relatives à la fréquence d'accord} : le classifieur ne voit jamais la fréquence absolue.
+
+\section{De la transformée de Fourier au spectre moyen}
+La transformée de Fourier discrète donne le contenu en fréquence de $N$ échantillons \cite{oppenheim2010dtsp} :
+\begin{equation}
+  X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-j2\pi kn/N}, \qquad k = 0,\dots,N-1 .
+\end{equation}
+La case $k$ correspond à la fréquence $k f_s/N$. Le périodogramme $|X[k]|^2/N$ estime la densité spectrale de puissance
+(DSP), mais il est très dispersé : pour un bruit gaussien, l'écart-type de chaque case est égal à sa moyenne. La méthode
+de Welch \cite{welch1967} découpe le signal en segments, calcule un périodogramme par segment et les moyenne, ce qui
+lisse l'estimation (figure~\ref{fig:periodogramme}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{gen/periodogramme_db.pdf}
+\caption{Gauche et milieu : périodogramme d'une trame (gris) et DSP de Welch (orange), en linéaire et en dB, pour un
+spot. Droite : distribution en dB des cellules du plancher de bruit.}
+\label{fig:periodogramme}
+\end{figure}
+
+\section{Le spectrogramme : une suite de transformées de Fourier}
+\label{sec:stft}
+Une seule transformée de Fourier dit \emph{quelles} fréquences sont présentes, mais pas \emph{quand}. Or le spectre
+moyen d'un balayage est un plateau, comme celui d'un barrage : seul le temps les sépare.
+
+\begin{encadre}[L'idée en une phrase]
+Un spectrogramme est un ensemble de transformées de Fourier : on découpe le signal en courtes fenêtres de temps, on
+calcule une transformée par fenêtre, et chaque résultat devient une colonne de l'image.
+\end{encadre}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{gen/stft_principe.pdf}
+\caption{Construction du spectrogramme d'un sweep. Trois fenêtres de 6,4~µs (gauche) donnent trois spectres (milieu) :
+le pic du brouilleur s'est déplacé d'une fenêtre à l'autre. Rangés côte à côte, les spectres forment l'image (droite),
+où le balayage devient une diagonale. Seuls les 320 premiers µs sont montrés.}
+\label{fig:stftprincipe}
+\end{figure}
+
+C'est la transformée de Fourier à court terme (STFT). Avec une fenêtre $w$ de longueur $L$ qui avance d'un pas $H$ :
+\begin{equation}
+  X[m,k] = \sum_{n=0}^{L-1} x[n + mH]\, w[n]\, e^{-j2\pi kn/L},
+  \qquad
+  S[k,m] = 10\log_{10}\frac{|X[m,k]|^2}{\sum_n w[n]^2},
+\end{equation}
+où $m$ est le numéro de la fenêtre, donc de la colonne. Une trame de $N = 16\,448$ échantillons (0,82~ms) donne
+exactement $1 + (N-L)/H = 256$ colonnes de 128 fréquences (tableau~\ref{tab:stft}). Le spectrogramme n'est donc pas une
+photo, mais une matrice de $128\times256$ puissances ; on l'affiche en couleurs pour y voir des formes.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Paramètre & Valeur & Conséquence \\
+\midrule
+Fenêtre $L$ (Hann) & 128 échantillons (6,4~µs) & 128 fréquences, espacées de 156~kHz \\
+Pas $H$ & 64 (3,2~µs), recouvrement 50~\% & 256 colonnes, aucun instant aveugle \\
+Trame & 16\,448 échantillons (0,82~ms) & plus courte qu'un palier de saut tactique \\
+\bottomrule
+\end{tabular}
+\caption{Géométrie du spectrogramme.}
+\label{tab:stft}
+\end{table}
+
+\paragraph{Fenêtre de Hann.} Couper brutalement un segment fait « fuir » une raie forte sur toutes les fréquences (lobes
+secondaires à $-13$~dB). La fenêtre de Hann les abaisse à $-31$~dB \cite{harris1978windows} : un spot puissant reste
+localisé et ne cache pas notre signal.
+
+\paragraph{Compromis temps-fréquence.} Une fenêtre longue sépare bien les fréquences mais étale ce qui bouge ; une
+fenêtre courte fait l'inverse. Pour une raie qui se déplace de $\kappa$ Hz/s, l'optimum est $L_{\mathrm{opt}} =
+f_s/\sqrt{\kappa}$. Nos balayages donnent $L_{\mathrm{opt}}$ entre 66 et 185 : $L = 128$ est au milieu.
+
+\section{Pourquoi travailler en décibels}
+Si une cellule de bruit a une puissance exponentielle de moyenne $\mu$, son niveau en dB a un écart-type qui ne dépend
+pas de $\mu$ :
+\begin{equation}
+  \label{eq:logexp}
+  \sigma\!\left(10\log_{10} P\right) = \frac{10}{\ln 10}\cdot\frac{\pi}{\sqrt6} \approx 5{,}57~\text{dB}.
+\end{equation}
+En linéaire, le bruit fluctue d'autant plus que son niveau est élevé ; en dB, il fluctue partout de la même façon. Une
+règle comme « plancher + 6~dB » a donc le même sens à tous les niveaux. Règle retenue : \emph{comparer en dB, mais
+sommer et moyenner en puissance linéaire}, car les puissances s'additionnent en watts.
+
+\section{Rappels de télécommunications}
+\paragraph{Formes d'onde.} Notre liaison utilise la QPSK (deux bits par symbole, portés par une phase parmi quatre, avec
+un filtre en racine de cosinus surélevé \cite{proakis2008digital}) ou l'OFDM (données réparties sur des sous-porteuses
+orthogonales). Deux formes d'onde très différentes obligent le classifieur à apprendre le brouilleur, pas un modem.
+
+\paragraph{Trois rapports de puissance.} Ils sont tous exprimés en dB :
+\begin{itemize}
+  \item le \textbf{RSB} compare notre signal au bruit, dans la bande de notre signal ;
+  \item le \textbf{J/S} compare le brouilleur à notre signal, en puissance totale \cite{adamy2001ew101} ; pour un pulse,
+        c'est la puissance pendant l'émission ;
+  \item le \textbf{JNR} compare le brouilleur au bruit, dans la bande du brouilleur. En linéaire, $\JNR = \JSR \cdot \SNR
+        \cdot b_s/b_j$, où $b_s$ et $b_j$ sont les largeurs du signal et du brouilleur. C'est lui qui décide si un
+        brouilleur est \emph{visible} : à J/S égal, un barrage, étalé, est bien moins visible qu'un spot.
+\end{itemize}
+
+\paragraph{Qualité de réception.} Sur un canal, elle dépend du rapport $\mathrm{RSIB} = P_s/(P_n + P_j)$. La capacité de
+Shannon $C = B\log_2(1+\mathrm{RSIB})$ \cite{shannon1948} montre qu'on peut échanger du débit contre de la robustesse.
+
+\paragraph{Techniques anti-brouillage.} Le \emph{saut de fréquence} change de canal selon une suite pseudo-aléatoire
+partagée : un brouilleur étroit ne touche qu'une fraction des sauts. L'\emph{étalement} multiplie le signal par un code
+rapide : au récepteur, le signal se resserre et le brouilleur s'étale, au prix du débit. Une \emph{antenne directive}
+écoute le partenaire et atténue ce qui vient d'ailleurs.

@@ -1,0 +1,334 @@
+\chapter{Classification par SVM sur caractéristiques physiques}
+\label{ch:svm}
+
+Le principe est de \emph{mesurer} dans le spectrogramme les grandeurs physiques qui distinguent les brouilleurs, puis de
+laisser un SVM tracer les frontières entre classes. Toute la chaîne est dans le notebook \code{svm/SVM model.ipynb} :
+spectrogramme, 22 mesures, sélection de 20, logarithme signé et standardisation, SVM, cinq probabilités.
+
+\section{Pourquoi un SVM}
+Nous avons choisi cet algorithme parce qu'il a fait ses preuves en traitement du signal, en particulier sur des
+caractéristiques tirées de la transformée de Fourier : quelques centaines d'exemples lui suffisent, et son noyau gaussien
+trace des frontières courbes entre des mesures spectrales. Nous l'avions déjà utilisé dans un projet personnel,
+\textbf{EchoStrike} (\url{https://github.com/OussamaAKHAIL/EchoStrike}), qui reconnaît la touche frappée sur un clavier
+à partir du spectre FFT de son bruit, avec un SVM à noyau gaussien.
+
+\section{Linéaire ou dB ?}
+Le choix a été tranché par la mesure (tableau~\ref{tab:lindb}). En linéaire, la dispersion du bruit croît avec le niveau
+et quelques colonnes très fortes faussent les seuils ; en dB, elle est constante et retrouve les 5,57~dB de
+l'équation~\ref{eq:logexp}. La ligne (b) est instructive : sur des spectres bruts, le SVM plafonne vers 80~\% dans les
+deux échelles. \emph{Ce sont les caractéristiques physiques qui font le bon classifieur}, pas l'échelle.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X c c l@{}}
+\toprule
+Mesure sur l'entraînement & Linéaire & dB & Verdict \\
+\midrule
+(a) Écart-type des cellules : plancher / milieu / plus fortes & 0,08 / 1,09 / 6,17 & 5,56 / 5,58 / 5,59 & dB \\
+(b) SVM sur spectres bruts (validation croisée) & 82,0~\% & 80,2~\% & non décisif \\
+(c) Rapport cyclique juste à $\pm0{,}05$ & 43~\% & 76~\% & dB \\
+\bottomrule
+\end{tabularx}
+\caption{Comparaison des échelles linéaire et logarithmique.}
+\label{tab:lindb}
+\end{table}
+
+\section{Les six vues du spectrogramme}
+Chaque caractéristique est un nombre lu sur l'une de six « vues » (figure~\ref{fig:vues}).
+\begin{enumerate}
+  \item \textbf{Spectre moyen} : la puissance moyenne de chaque fréquence, comme une photo en pose longue.
+  \item \textbf{Max-hold} : la puissance maximale vue à chaque fréquence. Un balayage y est haut sur toute son étendue,
+        mais bas en moyenne ; un barrage est haut dans les deux.
+  \item \textbf{Enveloppe de puissance} : la puissance de la bande occupée à chaque instant. Un pulse y trace un créneau.
+  \item \textbf{Trajectoire du pic} : la fréquence du point le plus fort à chaque instant, une fois retiré tout ce qui est
+        stable. Un balayage trace une dent de scie ; ailleurs, les points sont aléatoires.
+  \item \textbf{Kurtosis spectral} : à chaque fréquence, la puissance est-elle stable (proche de 0) ou intermittente
+        (élevée) ? \cite{antoni2006sk}
+  \item \textbf{Statistiques globales} : l'énergie est-elle étalée ou concentrée ?
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.97\textwidth]{gen/vues.png}
+\caption{Cinq des six vues, avec le spectrogramme, pour un exemple net de chaque classe. Chaque brouilleur se distingue
+des autres sur au moins une vue.}
+\label{fig:vues}
+\end{figure}
+
+\section{Les 22 caractéristiques et leurs formules}
+Les 22 caractéristiques viennent de notre propre code NumPy (\code{svm/features.py}) ; aucune bibliothèque ne les calcule à
+notre place. On note $S(f,t)$ le spectrogramme en dB, $P = 10^{S/10}$ la puissance linéaire, $F = 128$ et $T = 256$ ses
+dimensions, $\bar P(f) = \frac1T\sum_t P(f,t)$ le spectre moyen, $P_{\max}(f) = \max_t P(f,t)$ le max-hold,
+$e(t) = \sum_{f\in\mathcal B} P(f,t)$ l'enveloppe de la bande occupée $\mathcal B$, et
+$f_p(t) = \arg\max_f\,[S(f,t) - \operatorname{méd}_t S(f,t)]$ la trajectoire du pic.
+
+\paragraph{D'où viennent les seuils.} De la statistique du bruit, pas d'essais au hasard. Moyenner 256 colonnes réduit la
+dispersion du spectre moyen à environ 0,33~dB : un seuil à $+6$~dB est donc à 18 écarts-types du bruit. Le plancher est
+le 3\textsuperscript{e} centile du spectre : un barrage couvre au plus 95~\% de la bande, donc au moins 5~\% des
+fréquences ne contiennent jamais de brouilleur. Le maximum de 256 cellules de bruit dépasse leur moyenne de 7,4~dB :
+le max-hold a donc son propre plancher.
+
+\begin{table}[H]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{@{}l p{6.3cm} X@{}}
+\toprule
+Caractéristique & Formule & Ce qu'elle dit \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Spectre moyen} : une fréquence est \emph{occupée} si $\bar P_{\mathrm{dB}}(f) >$ plancher + 6~dB}\\
+\code{sfm} & moyenne géométrique / arithmétique de $\bar P$ & 1 : plat (barrage) ; 0 : un pic (spot) \\
+\code{est\_occupied\_bw\_frac} & fréquences occupées / $F$ & largeur totale occupée \\
+\code{psd\_par\_db} & $10\log_{10}(\max\bar P / \operatorname{moy}\bar P)$ & hauteur du pic (spot) \\
+\code{n\_regions} & nombre de blocs occupés consécutifs & combien d'émissions séparées \\
+\code{widest\_region\_frac}$^\dagger$ & plus long bloc / $F$ & largeur du bloc principal \\
+\multicolumn{3}{@{}l}{\textbf{Max-hold}}\\
+\code{maxhold\_occ\_frac} & fréquences occupées dans $P_{\max}$ / $F$ & largeur touchée à un moment donné \\
+\code{maxhold\_minus\_avg\_occ} & différence avec \code{est\_occupied\_bw\_frac} & large par instants : sweep \\
+\multicolumn{3}{@{}l}{\textbf{Enveloppe} : le seuil d'Otsu \cite{otsu1979} sépare $e_{\mathrm{dB}}(t)$ en deux niveaux}\\
+\code{env\_cv}$^\dagger$ & écart-type($e$) / moyenne($e$) & variation de la puissance \\
+\code{env\_kurtosis} & $\mathbb{E}[(e_{\mathrm{dB}}-\mu)^4]/\sigma^4 - 3$ & négatif : deux niveaux nets (pulse) \\
+\code{otsu\_eta} & $w_0 w_1(\mu_0-\mu_1)^2/\sigma^2$ au meilleur seuil & 1 : marche/arrêt parfait \\
+\code{on\_off\_contrast\_db} & écart entre les deux niveaux moyens & contraste marche/arrêt, en dB \\
+\code{est\_duty} & part des colonnes au-dessus du seuil & fraction du temps « haut » \\
+\multicolumn{3}{@{}l}{\textbf{Trajectoire}}\\
+\code{peak\_contrast\_db} & $\operatorname{moy}_t\max_f[S - \operatorname{méd}_t S]$ & force de ce qui n'est pas stable \\
+\code{track\_continuity} & part des $t$ où $|f_p(t{+}1)-f_p(t)|\leq2$ & 1 : mouvement continu (sweep) \\
+\code{centroid\_std\_frac} & écart-type dans le temps du centre de gravité / $F$ & l'énergie se déplace-t-elle ? \\
+\code{acf\_peak} & $\max_\ell R(\ell)$, autocorrélation de $f_p$ & mouvement périodique (sweep) \\
+\code{est\_sweep\_period\_s} & $\ell^\star \times 3{,}2$~µs, $\ell^\star$ retard de ce maximum & période du mouvement \\
+\multicolumn{3}{@{}l}{\textbf{Kurtosis spectral} : $\mathrm{SK}(f) = \langle P^2\rangle_t/\langle P\rangle_t^2 - 2$, nul pour un bruit stationnaire}\\
+\code{sk\_max}, \code{sk\_mean} & maximum et moyenne de SK sur $\mathcal B$ & intermittent : sweep, pulse \\
+\multicolumn{3}{@{}l}{\textbf{Statistiques globales et puissance reçue}}\\
+\code{tf\_entropy} & $-\sum p\ln p/\ln(FT)$, avec $p = P/\sum P$ & 1 : énergie étalée partout \\
+\code{tf\_kurtosis\_db} & kurtosis des $FT$ cellules de $S$ & quelques cellules très fortes \\
+\code{rx\_power\_over\_noise\_db} & puissance reçue / plancher de bruit & y a-t-il quelque chose en plus ? \\
+\bottomrule
+\end{tabularx}
+\caption{Les 22 caractéristiques. $^\dagger$ : retirée ensuite par la sélection.}
+\label{tab:features}
+\end{table}
+
+\subsection*{Chaque classe a son empreinte}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Médiane sur l'entraînement & none & spot & sweep & pulse & barrage \\
+\midrule
+\code{psd\_par\_db} (dB) & 6,2 & \textbf{14,2} & 4,6 & 8,3 & 1,9 \\
+\code{sfm} & 0,41 & \textbf{0,06} & 0,46 & 0,44 & \textbf{0,70} \\
+\code{est\_occupied\_bw\_frac} & 0,17 & 0,20 & 0,67 & 0,33 & \textbf{0,89} \\
+\code{track\_continuity} & 0,06 & 0,06 & \textbf{0,98} & 0,12 & 0,06 \\
+\code{sk\_max} & 0,07 & 0,16 & \textbf{69} & 3,8 & 0,37 \\
+\code{otsu\_eta} & 0,64 & 0,65 & 0,63 & \textbf{0,90} & 0,64 \\
+\code{on\_off\_contrast\_db} (dB) & 1,4 & 4,0 & 1,5 & \textbf{10,5} & 0,9 \\
+\code{rx\_power\_over\_noise\_db} (dB) & \textbf{6,5} & 16,0 & 16,4 & 15,9 & 17,7 \\
+\midrule
+\code{est\_duty} & 0,55 & 0,54 & 0,54 & 0,50 & 0,53 \\
+\bottomrule
+\end{tabular}
+\caption{Médiane de quelques caractéristiques par classe. En gras, la valeur qui signe la classe. La dernière ligne sert à
+la section suivante.}
+\label{tab:medianes}
+\end{table}
+
+\section{Caractéristiques et estimateurs : à ne pas confondre}
+\label{sec:carac-estim}
+Certaines caractéristiques portent un nom d'estimateur (\code{est\_duty}, \code{est\_sweep\_period\_s}). Leur rôle est
+pourtant différent de celui des estimateurs du chapitre~\ref{ch:estimateurs}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+ & Caractéristiques (entrées du SVM) & Estimateurs (après le SVM) \\
+\midrule
+Question & « De quel type est-ce ? » & « Ce pulse, quel est son rapport cyclique ? » \\
+Type de brouilleur & \textbf{inconnu} : les 22 nombres sont calculés en aveugle, sur toute trame, même sans brouilleur &
+  \textbf{connu} : chaque valeur n'est lue que pour la classe qu'elle décrit \\
+Sens d'une valeur seule & aucun ; c'est leur combinaison qui sépare les classes & une grandeur physique directement utilisable \\
+Destinataire & le classifieur & le moteur de décision \\
+\bottomrule
+\end{tabularx}
+\caption{Deux rôles distincts.}
+\label{tab:carac-estim}
+\end{table}
+
+L'exemple de \code{est\_duty} est parlant. Le calcul coupe toujours l'enveloppe en deux niveaux, même quand il n'y en a
+qu'un : sur une trame sans brouilleur, il coupe le bruit vers son milieu et renvoie environ 0,55. Sa médiane est proche de
+0,5 pour \emph{toutes} les classes (tableau~\ref{tab:medianes}, dernière ligne). Ce nombre ne dit donc pas « il y a un
+pulse actif la moitié du temps » ; il aide seulement le SVM, avec les autres. Il ne devient un rapport cyclique qu'une
+fois que le SVM a répondu « pulse ». Pour le rapport cyclique et la période, la formule est la même dans les deux
+rôles : c'est la connaissance du type qui lui donne son sens. La largeur du brouilleur, elle, a son propre calcul, que
+le SVM ne voit jamais.
+
+Enfin, seuls le spectrogramme et la puissance reçue servent d'entrée. Les vraies valeurs du générateur (J/S, largeur,
+rapport cyclique) n'entrent jamais dans le modèle : ce serait une fuite d'information.
+
+\section{Sélection, transformation et normalisation}
+\paragraph{Sélection.} Une caractéristique est retirée si elle n'apprend presque rien sur la classe (information mutuelle
+$<0{,}05$) ou si elle en copie une autre (corrélation de Spearman $|\rho|\geq0{,}95$). Aucune n'est inutile ; deux sont des
+copies, \code{widest\_region\_frac} et \code{env\_cv}. Il en reste 20. Disons-le honnêtement : la sélection n'a pas
+changé l'exactitude (0,974 puis 0,973 en validation croisée). Elle montre surtout que chaque caractéristique apporte
+quelque chose.
+
+\paragraph{Logarithme signé.} Sept caractéristiques ont quelques valeurs géantes qui écraseraient les autres. On leur
+applique $x \mapsto \operatorname{sign}(x)\log(1+|x|)$. C'est le vrai gain de cette étape : 97,3 à 98,1~\%.
+
+\paragraph{Standardisation.} Les unités diffèrent (dB, fractions, secondes), et un noyau gaussien ne verrait que les plus
+grands nombres. Chaque caractéristique est ramenée à moyenne nulle et écart-type 1, avec des valeurs apprises sur
+l'entraînement seulement.
+
+\section{La machine à vecteurs de support}
+\subsection{Marge maximale et perte charnière}
+Pour deux classes $y_i\in\{-1,+1\}$, le SVM cherche la frontière $f(\bm x) = \bm w^\top\phi(\bm x) + b = 0$ qui laisse la
+plus large marge entre les classes \cite{cortes1995support} :
+\begin{equation}
+  \min_{\bm w,b}\ \frac12\|\bm w\|^2 + C\sum_{i=1}^{n} \max\!\big(0,\ 1 - y_i f(\bm x_i)\big).
+\end{equation}
+Le premier terme élargit la marge ; le second est la \textbf{perte charnière} (\emph{hinge loss}). Une trame bien classée
+hors de la marge ($y_i f \geq 1$) ne coûte rien ; bien classée mais dans la marge, elle coûte un peu ; du mauvais côté,
+elle coûte de plus en plus. $C$ règle la sévérité. Seules les trames sur la marge ou au-delà comptent : ce sont les
+\textbf{vecteurs de support}.
+
+\subsection{Astuce du noyau}
+Le problème s'écrit aussi avec un poids $\alpha_i$ par trame d'entraînement :
+\begin{equation}
+  \max_{\bm\alpha}\ \sum_i \alpha_i - \frac12\sum_{i,j}\alpha_i\alpha_j y_i y_j K(\bm x_i,\bm x_j)
+  \quad\text{avec}\quad 0\le\alpha_i\le C,\ \ \sum_i\alpha_i y_i = 0 .
+\end{equation}
+Les données n'apparaissent plus qu'à travers $K$, une mesure de ressemblance entre deux trames. Le noyau gaussien
+$K(\bm x,\bm x') = \exp(-\gamma\,\|\bm x-\bm x'\|^2)$ courbe la frontière sans jamais calculer de projection. $\gamma$ règle
+la portée de chaque trame : grand, la frontière colle aux exemples ; petit, elle reste lisse.
+
+\subsection{Résolution par SMO}
+Ce problème est \emph{convexe} : il a un seul optimum. L'algorithme SMO \cite{platt1998smo}, utilisé par LIBSVM
+\cite{chang2011libsvm} et scikit-learn \cite{pedregosa2011scikit}, ajuste deux $\alpha_i$ à la fois (le plus petit
+mouvement qui respecte $\sum\alpha_i y_i = 0$), résout ce petit problème exactement, et recommence jusqu'à l'optimum. Il
+n'y a ni taux d'apprentissage ni époques, et le résultat est le même à chaque exécution.
+
+\subsection{Cinq classes et probabilités}
+Un SVM ne sépare que deux classes. La stratégie \textbf{un contre un} en entraîne un par paire, soit $5\times4/2 = 10$
+duels. La méthode de Platt \cite{platt1999probabilistic} convertit le score de chaque duel en probabilité par une
+sigmoïde, puis les dix résultats sont combinés en cinq probabilités de somme 1. C'est cette confiance que le moteur de
+décision utilise.
+
+\section{Choix du noyau et des hyper-paramètres}
+Une recherche sur grille évalue 224 réglages par validation croisée à 5 plis sur les 2100 trames d'entraînement.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Noyau (meilleur réglage) & Exactitude & Écart-type & Macro-F1 \\
+\midrule
+linéaire & 0,9814 & 0,0071 & 0,9814 \\
+polynomial & 0,9857 & 0,0066 & 0,9857 \\
+\textbf{RBF} ($C = 1000$, $\gamma = 0{,}0032$) & \textbf{0,9862} & 0,0070 & \textbf{0,9861} \\
+\bottomrule
+\end{tabular}
+\caption{Meilleur réglage de chaque noyau, en validation croisée.}
+\label{tab:noyaux}
+\end{table}
+
+Les trois noyaux sont à moins d'un demi-point : \textbf{les caractéristiques physiques rendent déjà les classes presque
+linéairement séparables}. Le RBF est retenu pour sa meilleure macro-F1. Son $C$ élevé punit les erreurs, son $\gamma$
+faible garde une frontière lisse. Le modèle final n'utilise que 169 vecteurs de support sur 2100 trames : il ne mémorise
+pas les données.
+
+\section{Résultats sur l'ensemble de test}
+\begin{encadre}[Résultat principal]
+Exactitude de test \textbf{98,4~\%} (intervalle de Wilson à 95~\% : 96,8--99,2~\%), macro-F1 \textbf{0,984}, AUC moyenne
+\textbf{0,9996}. Validation croisée 98,6~\%, validation 98,9~\%, test 98,4~\% : les trois concordent, les choix faits sur
+l'entraînement n'ont donc pas rendu le résultat optimiste.
+\end{encadre}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.60\textwidth}\centering\includegraphics[width=\linewidth]{gen/confusion_test.pdf}\end{minipage}\hfill
+\begin{minipage}{0.38\textwidth}\centering\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Classe & Précision & Rappel & F1 \\
+\midrule
+none & 0,978 & 0,978 & 0,978 \\
+spot & 0,967 & 0,989 & 0,978 \\
+sweep & 1,000 & 1,000 & 1,000 \\
+pulse & 1,000 & 0,956 & 0,977 \\
+barrage & 0,978 & 1,000 & 0,989 \\
+\midrule
+macro & 0,985 & 0,984 & 0,984 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Test (450 trames) : matrice de confusion en effectifs et en rappel, et métriques par classe. 7 erreurs.}
+\label{fig:svm-confusion}
+\end{figure}
+
+Le \textbf{rappel} d'une classe est la part de ses trames bien reconnues ; la \textbf{précision}, la part de réponses
+justes quand le modèle annonce cette classe ; le \textbf{F1}, leur moyenne harmonique. Le sweep est parfait : sa
+trajectoire n'a d'équivalent nulle part. Le pulse est le plus difficile : deux pulses faibles sont pris pour none, un pour
+un spot, un pour un barrage. Ce sont des confusions entre situations physiquement voisines, pas des erreurs au hasard.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{gen/apprentissage.pdf}\caption{Courbe d'apprentissage.}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering\includegraphics[width=\linewidth]{gen/importance.pdf}\caption{Importance par permutation (validation).}\end{subfigure}
+\caption{Le modèle a-t-il assez de données, et sur quoi s'appuie-t-il ?}
+\label{fig:apprentissage}
+\end{figure}
+
+\paragraph{Assez de données.} Entre 134 et 1680 trames, l'écart entre entraînement et validation croisée passe de 8 points à
+moins d'un, et la courbe s'aplatit vers 1200 trames : pas de sur-apprentissage.
+
+\paragraph{Les bonnes raisons.} On mélange une caractéristique et on mesure la baisse d'exactitude. En tête viennent
+\code{psd\_par\_db} (0,22), \code{rx\_power\_over\_noise\_db} (0,19), \code{sk\_max} (0,17), \code{sfm} (0,13),
+\code{track\_continuity} et \code{on\_off\_contrast\_db} (0,12). Chacune est la signature d'une classe : le modèle
+s'appuie sur la physique.
+
+\section{Robustesse}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & S1 nominal & S2 faibles & S3 forts & S4 OFDM & S5 QPSK & \textbf{Ensemble} \\
+\midrule
+Exactitude & 0,980 & \textbf{0,893} & 1,000 & 0,987 & 0,993 & \textbf{0,971} \\
+Macro-F1 & 0,980 & 0,890 & 1,000 & 0,987 & 0,993 & \\
+\bottomrule
+\end{tabular}
+\caption{Le SVM sur les cinq ensembles indépendants (300 trames chacun).}
+\label{tab:independants}
+\end{table}
+
+Changer notre propre forme d'onde compte à peine (S4, S5) : le modèle a appris les brouilleurs, pas un modem. Les
+brouilleurs forts sont toujours reconnus (S3). Les brouilleurs \emph{faibles} sont la seule vraie difficulté (S2) : 13
+pulses et 8 barrages sur 60 y sont pris pour none. La figure~\ref{fig:jnr} le confirme : l'exactitude dépasse 90~\% à
+partir d'environ 10~dB de JNR et approche 100~\% au-delà de 30~dB, mais tombe à 80~\% entre 0 et 8~dB.
+\textbf{Un brouilleur à peine au-dessus du bruit ressemble réellement à une absence de brouilleur} : c'est une limite
+physique, que le moteur de décision doit gérer.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{gen/exactitude_jnr.pdf}
+\caption{Exactitude du SVM sur les quatre classes brouillées en fonction du JNR, avec intervalles de Wilson à 95~\%
+(environ 2400 trames générées pour ce test).}
+\label{fig:jnr}
+\end{figure}
+
+\subsection*{Un exemple de prédiction manquée}
+\label{sec:seed8}
+Le notebook tire une trame au hasard à partir d'une graine. Avec la graine 8, le modèle se trompe
+(figure~\ref{fig:seed8}) : la trame contient un pulse large de rapport cyclique 0,26, mais son JNR n'est que de 3,6~dB.
+Les impulsions sont noyées dans le bruit, et les mesures le confirment : contraste marche/arrêt de 1,5~dB (médiane des
+pulses : 10,5~dB), kurtosis spectral de 0,09 (médiane : 3,8). Le modèle hésite pourtant : none 0,57, pulse 0,34. Comme
+0,57 est sous le seuil de confiance de 0,7, le moteur passe en mode robuste : l'erreur de classification ne devient pas
+une mauvaise réaction.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{gen/exemple_seed8.pdf}
+\caption{Graine 8 (trame 98 du scénario S4) : vraie classe pulse, prédite none. La ligne pointillée marque le seuil de
+confiance $\tau = 0{,}7$.}
+\label{fig:seed8}
+\end{figure}

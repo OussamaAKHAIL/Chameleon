@@ -1,0 +1,26 @@
+\chapter{Reproduire les résultats}
+\label{ann:repro}
+Le dépôt \url{https://github.com/OussamaAKHAIL/Chameleon} contient tout le code. Les commandes se lancent depuis sa racine,
+après \code{pip install -r requirements.txt}. Les graines sont fixées partout.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Étape & Commande ou fichier \\
+\midrule
+Données & téléchargement depuis Kaggle
+  (\url{https://www.kaggle.com/datasets/oussamaakhail/synthetic-rf-jamming}), ou génération locale (30~s) :
+  \code{python generators/training\_data/build\_dataset.py} \\
+Vérifier le générateur & \code{python generators/training\_data/verify\_generator.py} \\
+Ensembles indépendants & \code{python generators/test\_data/make\_test\_sets.py} \\
+SVM et 22 caractéristiques & \code{svm/SVM model.ipynb}, \code{svm/features.py} \\
+CNN & \code{cnn/cnn\_jamming\_classifier.ipynb} \\
+Estimateurs & \code{python estimators/validate\_estimators.py} \\
+Moteur de décision & \code{python decision/engine.py} \\
+Simulation de la liaison & \code{python simulation/run.py} \\
+Scènes 3D des quatre cas & \code{python -m http.server 8000}, puis ouvrir les fichiers de \code{cases/} \\
+\bottomrule
+\end{tabularx}
+\caption{Commandes de reproduction.}
+\end{table}

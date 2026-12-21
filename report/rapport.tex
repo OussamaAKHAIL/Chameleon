@@ -1,0 +1,203 @@
+% Rapport du mini-projet IA : Chameleon
+% Compilation : latexmk -pdf rapport.tex
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\frenchsetup{og=«,fg=»,StandardItemLabels=true}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.2cm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption,subcaption}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepgfplotslibrary{groupplots}
+\pgfkeys{/pgf/number format/.cd,use comma}
+\usepackage[nottoc]{tocbibind}
+\usepackage{csquotes}
+\usepackage{xurl}
+\usepackage{needspace}
+\usepackage{etoolbox}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{1F3A68}
+\definecolor{bleuuni}{HTML}{1A3FD0}
+\definecolor{fondgris}{HTML}{F3F5F8}
+% couleurs des figures du chapitre CNN
+\definecolor{acc}{HTML}{1F3A68}
+\definecolor{vio}{HTML}{6F8FC4}
+\definecolor{cya}{HTML}{3FA7C2}
+\definecolor{ora}{HTML}{E08A3C}
+\definecolor{rou}{HTML}{C8464E}
+
+\graphicspath{{figures/}}
+\addto\captionsfrench{\renewcommand{\tablename}{Tableau}}
+\captionsetup{font=small,labelfont=bf,format=hang,skip=5pt}
+\setlist{itemsep=1pt,topsep=3pt}
+\setlength{\parskip}{3pt}
+\emergencystretch=3em
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{1.12}
+
+\titleformat{\chapter}[display]{\normalfont\bfseries\color{accent}}{\large\chaptertitlename\ \thechapter}{4pt}{\LARGE}
+\titlespacing*{\chapter}{0pt}{-22pt}{14pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{10pt plus 2pt}{4pt}
+\titlespacing*{\subsection}{0pt}{7pt plus 2pt}{2pt}
+\titlespacing*{\paragraph}{0pt}{5pt plus 1pt}{0.6em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{Chameleon}}
+\fancyhead[R]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+\newenvironment{encadre}[1][]{\par\smallskip\noindent\textbf{#1 :}~\ignorespaces}{\par\smallskip}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\SNR}{\mathrm{RSB}}
+\newcommand{\JSR}{\mathrm{J/S}}
+\newcommand{\JNR}{\mathrm{JNR}}
+\newcommand{\nomsol}{\textsc{Chameleon}}
+
+\hypersetup{pdftitle={Chameleon : détection, classification et contre-mesure du brouillage RF},pdfauthor={Oussama AK-HAIL, Anass KRIM}}
+
+\begin{document}
+
+% =========================================================== page de garde
+\begin{titlepage}
+\newgeometry{margin=1.7cm,top=1.3cm,bottom=1.2cm}
+\begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=south west,inner sep=0] at ([xshift=-0.75cm,yshift=4.9cm]current page.south west)
+    {\includegraphics[width=0.985\paperwidth]{garde/cameleon.jpg}};
+\end{tikzpicture}%
+\centering
+\begin{minipage}[c]{0.3\textwidth}\centering\includegraphics[width=\linewidth]{garde/fstt.jpg}\end{minipage}\hfill
+\begin{minipage}[c]{0.36\textwidth}\centering\color{bleuuni}\bfseries\small
+Royaume du Maroc\\ Université Abdelmalek Essaâdi\\ Faculté des Sciences et Techniques\\ Tanger\\[6pt]
+Département de Génie Électrique
+\end{minipage}\hfill
+\begin{minipage}[c]{0.3\textwidth}\centering\includegraphics[width=\linewidth]{garde/universite.jpg}\end{minipage}
+
+\vspace{1.15cm}
+{\Large Mini-projet du module \textbf{Intelligence Artificielle}}\\[4pt]
+{\large Traitement du signal et télécommunications}
+
+\vspace{0.6cm}
+{\fontfamily{ptm}\fontsize{46}{50}\selectfont\bfseries\color{accent} CHAMELEON}\\[16pt]
+{\LARGE\bfseries Détection, classification et contre-mesure\\[2pt] intelligentes du brouillage RF\\[2pt] pour une liaison radio tactique\par}
+
+\vfill
+{\Large\bfseries Réalisé par :}\\[3pt]
+{\Large Oussama AK-HAIL \quad et \quad Anass KRIM}\\[9pt]
+{\large Encadré par : Pr.~Karim EL MOKHTARI}\\[9pt]
+{\large 3\textsuperscript{e} année GEMI}\\[9pt]
+{\large Année universitaire : 2026--2027}
+\end{titlepage}
+\restoregeometry
+
+\pagenumbering{roman}
+
+% =========================================================== résumé / abstract
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+Une liaison radio tactique entre deux véhicules peut être coupée par un brouilleur qui émet du bruit sur ses
+fréquences. La bonne contre-mesure dépend du \emph{type} de brouillage : se retirer d'un canal contre un brouilleur
+\emph{spot}, se caler sur la période d'un balayage (\emph{sweep}), parler dans les silences d'un brouilleur à
+impulsions (\emph{pulse}), passer par un drone relais contre un \emph{barrage}. Ce rapport présente \nomsol{}, une
+chaîne qui reconnaît ces quatre brouilleurs, ou leur absence, à partir d'une trame de 0,82~ms, estime leurs
+paramètres et choisit la réaction : comme un caméléon, la liaison s'adapte à ce qui l'entoure.
+
+Faute de jeu de données public couvrant les quatre types, nous avons écrit un générateur fondé sur la physique du
+signal. Deux classifieurs sont entraînés sur les mêmes spectrogrammes. Un SVM à noyau gaussien, nourri de
+caractéristiques physiques, atteint 98,4~\% sur le test (intervalle à 95~\% : 96,8--99,2~\%) et 97,1~\% sur cinq
+ensembles indépendants. Un réseau convolutif (CNN), qui lit directement le spectrogramme, atteint 98,2~\% sur la
+validation. Les deux sont statistiquement à égalité ; le SVM est retenu car il est dix fois plus léger et explicable.
+Dans une simulation de liaison, le système délivre 86~\% du débit utile maximal, contre 53~\% sans réaction et 88~\%
+pour un classifieur parfait. Les limites (données synthétiques, liaison simplifiée, brouilleurs faibles) sont
+énoncées clairement.
+
+\medskip\noindent\textbf{Mots-clés :} brouillage RF, spectrogramme, transformée de Fourier à court terme, SVM, CNN,
+saut de fréquence, aide à la décision.
+
+\section*{Abstract}
+A tactical radio link can be shut down by a jammer, and the right countermeasure depends on the \emph{type} of
+jamming. \nomsol{} recognises four jammers (spot, sweep, pulse, barrage) or their absence from a 0.82~ms
+spectrogram, estimates the jammer's parameters and selects the reaction. As no public dataset covers the four types,
+we wrote a physics-based signal generator. An RBF-kernel SVM on physical features reaches 98.4~\% test accuracy and
+97.1~\% on five independent test sets; a convolutional network reading the raw spectrogram reaches 98.2~\% on the
+validation set. The two are statistically tied, and the SVM is kept because it is ten times lighter and explainable.
+In an end-to-end link simulation the system delivers 86~\% of the maximum goodput, against 53~\% without reaction
+and 88~\% with a perfect classifier.
+
+\medskip\noindent\textbf{Keywords:} RF jamming, spectrogram, short-time Fourier transform, SVM, CNN, frequency
+hopping, decision support.
+
+% =========================================================== tables
+{\setlength{\parskip}{0pt}\small\tableofcontents}
+
+\chapter*{Liste des abréviations}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+{\small\begin{tabular}{@{}p{2.6cm}p{13cm}@{}}
+AUC & Aire sous la courbe ROC\\
+CNN & Réseau de neurones convolutif (\emph{convolutional neural network})\\
+DSP & Densité spectrale de puissance\\
+ECE & Erreur de calibration attendue (\emph{expected calibration error})\\
+FEC & Codage correcteur d'erreurs (\emph{forward error correction})\\
+FFT / TFD & Transformée de Fourier rapide / discrète\\
+I/Q & Composantes en phase et en quadrature du signal complexe en bande de base\\
+J/S (JSR) & Rapport puissance du brouilleur sur puissance du signal\\
+JNR & Rapport puissance du brouilleur sur bruit, dans la bande du brouilleur\\
+OFDM & Multiplexage par répartition orthogonale de la fréquence\\
+QPSK & Modulation par déplacement de phase à quatre états\\
+RBF & Noyau gaussien (\emph{radial basis function})\\
+RMSE & Racine de l'erreur quadratique moyenne\\
+RSB (SNR) & Rapport signal sur bruit, mesuré dans la bande de notre signal\\
+RSIB (SINR) & Rapport signal sur interférence plus bruit\\
+SDR & Radio logicielle (\emph{software-defined radio})\\
+SMO & Optimisation minimale séquentielle (\emph{sequential minimal optimization})\\
+STFT & Transformée de Fourier à court terme (\emph{short-time Fourier transform})\\
+SVM & Machine à vecteurs de support (\emph{support vector machine})\\
+\end{tabular}}
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+\input{chapitres/01_introduction}
+% les chapitres suivants s'enchaînent sans saut de page, pour éviter les fins de page vides
+\titleclass{\chapter}{straight}
+\pretocmd{\chapter}{\Needspace{12\baselineskip}}{}{}
+\titlespacing*{\chapter}{0pt}{16pt plus 4pt}{10pt}
+\input{chapitres/02_theorie}
+\input{chapitres/03_donnees}
+\input{chapitres/04_svm}
+\input{chapitres/05_cnn}
+\input{chapitres/06_comparaison}
+\input{chapitres/07_estimateurs}
+\input{chapitres/08_moteur}
+\input{chapitres/09_cas}
+\input{chapitres/10_simulation}
+\input{chapitres/11_conclusion}
+
+{\small
+\bibliographystyle{plain}
+\bibliography{references}}
+
+\appendix
+\input{chapitres/annexe}
+
+\end{document}

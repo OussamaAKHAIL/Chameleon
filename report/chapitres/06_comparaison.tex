@@ -1,0 +1,68 @@
+\chapter{Comparaison et choix du modèle}
+\label{ch:comparaison}
+
+\section{Deux façons d'apprendre}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+ & SVM & CNN \\
+\midrule
+Entrée & 20 caractéristiques physiques & spectrogramme $128\times256$ \\
+Connaissance a priori & dans les caractéristiques, écrites à la main & apprise par les filtres \\
+Perte & perte charnière (+ sigmoïde de Platt) & entropie croisée \\
+Optimisation & SMO, convexe, un seul optimum & Adam, non convexe, dépend de l'initialisation \\
+Hyper-paramètres & $C$, $\gamma$ & architecture, pas, lots, patience, dropout \\
+Explicabilité & directe : chaque entrée a un sens physique & partielle (Grad-CAM) \\
+\bottomrule
+\end{tabularx}
+\caption{Les deux modèles, côte à côte.}
+\label{tab:entrainement}
+\end{table}
+
+\section{À précision égale}
+Les deux modèles sont comparés sur les \emph{mêmes} 450 trames de validation, les seules sur lesquelles le CNN a été évalué.
+Le SVM en classe bien 443, le CNN 442\footnote{Les prédictions du SVM utilisées ici sont celles du modèle exporté par la
+première version de la chaîne, comme dans le moteur de décision et la simulation. Le notebook final en classe bien deux de
+plus sur la validation (98,9~\%) et donne le même résultat sur le test.}. Ils donnent la même réponse sur 439 trames sur
+450.
+
+\paragraph{Test de McNemar.} Pour savoir si l'écart d'une trame a un sens, on ne regarde que les trames où un seul des deux se
+trompe \cite{mcnemar1947,dietterich1998approximate} : 6 pour le CNN, 5 pour le SVM. Si les modèles se valaient, ces 11
+désaccords se répartiraient au hasard, environ moitié-moitié. Le test exact donne $p = 1{,}00$ : \textbf{aucune différence
+significative}. L'exactitude ne peut donc pas trancher.
+
+\section{Le choix}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+Critère & SVM & CNN \\
+\midrule
+Exactitude (validation) & 98,4~\% (443 / 450) & 98,2~\% (442 / 450) \\
+Macro-F1 (validation) & 0,984 & 0,982 \\
+Exactitude (test) & 98,4~\% & non évalué \\
+Ensembles indépendants S1--S5 & 97,1~\% & non évalué \\
+Taille du modèle & \textbf{41~Ko} & 403~Ko (98\,037 paramètres) \\
+Calcul par trame & 22 mesures (2,6~ms) puis 0,24~ms & environ 118 millions d'opérations, temps non mesuré \\
+Entraînement & une fraction de seconde, sans GPU & 24 époques \\
+Explicabilité & chaque entrée est une grandeur physique & partielle \\
+\bottomrule
+\end{tabularx}
+\caption{Quel modèle garder ? Temps du SVM mesurés en Python sur un ordinateur portable, un seul cœur.}
+\label{tab:comparaison}
+\end{table}
+
+\begin{encadre}[Décision]
+À précision égale, nous gardons le \textbf{SVM} : il est dix fois plus léger, se ré-entraîne sur le terrain sans GPU, a
+été vérifié sur le test et sur cinq ensembles indépendants, et chacune de ses entrées s'explique à un opérateur.
+\end{encadre}
+
+\paragraph{Ce que le CNN apporte.} Il confirme le résultat par une voie totalement différente : deux méthodes indépendantes
+arrivent à la même performance, sans qu'aucune caractéristique ne lui ait été dictée. Surtout, les deux modèles ne se
+trompent \emph{ensemble} que sur 2 trames sur 450. Le moteur de décision accepte déjà une seconde opinion et peut passer
+en mode sûr quand les deux sont en désaccord ; cette fusion reste à évaluer.
+
+\paragraph{Rapidité : une réserve.} La STFT (0,7~ms), les mesures et le SVM prennent 3,6~ms en Python, pour une trame de
+0,82~ms. Le prototype ne suit donc pas chaque trame en temps réel. Une décision toutes les quelques millisecondes suffit
+à une radio à saut de fréquence, et ce calcul se porte facilement en langage compilé, mais cela reste à faire.

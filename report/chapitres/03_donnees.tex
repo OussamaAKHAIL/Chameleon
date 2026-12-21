@@ -1,0 +1,110 @@
+\chapter{Génération des données}
+\label{ch:donnees}
+
+\section{Pourquoi générer nos propres données}
+Un classifieur supervisé a besoin d'exemples étiquetés. Or nous n'avons trouvé \textbf{aucun jeu public contenant les
+quatre types de brouillage} : les données disponibles sont étiquetées seulement « brouillé » ou « non brouillé »,
+souvent dans un autre format, sans les paramètres du brouilleur. Enregistrer de vrais brouilleurs demande du matériel et
+un cadre légal. Nous avons donc écrit un générateur fondé sur la physique. Il donne une vérité terrain exacte, un
+contrôle complet des paramètres et des données reproductibles à partir d'une graine. Son coût est l'écart entre
+synthétique et réel, discuté au chapitre~\ref{ch:conclusion}.
+
+\section{Le modèle de signal}
+\label{sec:modeles}
+Le signal reçu est la somme de trois termes :
+\begin{equation}
+  r[n] = s[n] + j[n] + w[n],
+\end{equation}
+avec $s$ notre signal, $j$ le brouilleur et $w$ le bruit thermique (blanc, gaussien, complexe). Une trame est produite en
+cinq étapes (figure~\ref{fig:generateur}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.35cm, box/.style={draw=accent, fill=fondgris, rounded corners=2pt, align=center,
+  minimum height=1.3cm, text width=2.6cm, font=\footnotesize}, >={Stealth[length=2.2mm]}]
+\node[box] (a) {1. Signal $s$\\ QPSK ou OFDM,\\ puissance 1};
+\node[box, right=of a] (b) {2. Bruit $w$\\ RSB de 0 à\\ 25~dB};
+\node[box, right=of b] (c) {3. Brouilleur $j$\\ J/S de $-5$ à\\ $+25$~dB};
+\node[box, right=of c] (d) {4. $r = s + j + w$\\ ramené à\\ puissance 1};
+\node[box, right=of d] (e) {5. STFT\\ $128\times256$, dB\\ + étiquettes};
+\draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Les étapes de génération d'une trame.}
+\label{fig:generateur}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+Classe & Construction & Paramètres tirés au hasard \\
+\midrule
+none & $s + w$ seulement & signal et RSB, comme toutes les classes \\
+spot & bruit à bande limitée, 1 à 5~\% de $f_s$ & largeur, centre (une fois sur deux sur notre signal) \\
+sweep & fréquence en dents de scie, raie pure ou bruit étroit & étendue 40 à 95~\%, 1,2 à 4 périodes par trame, sens \\
+pulse & bruit de type spot ou barrage, découpé par une porte & rapport cyclique 0,1 à 0,9, période, étroit ou large \\
+barrage & bruit à bande limitée, 80 à 95~\% de $f_s$ & largeur, centre \\
+\bottomrule
+\end{tabularx}
+\caption{Construction des cinq classes.}
+\label{tab:classes}
+\end{table}
+
+Trois choix méritent une explication.
+\begin{itemize}
+  \item \textbf{Normalisation de puissance.} Chaque trame est ramenée à une puissance moyenne de 1 : le modèle ne peut pas
+        tricher en disant « fort, donc brouillé ». La puissance au-dessus du bruit, qu'un vrai récepteur sait mesurer, est
+        gardée à part (\code{rx\_power\_over\_noise\_db}).
+  \item \textbf{Brouilleurs significatifs.} On impose $\JNR \geq 0$~dB. En dessous, le brouilleur n'est ni une menace ni
+        détectable ; l'étiqueter « brouillé » introduirait de fausses étiquettes.
+  \item \textbf{Barrage limité à 95~\%.} Après normalisation, un barrage sur toute la bande serait indiscernable d'un bruit
+        thermique plus fort : ce sont ses bords qui le trahissent.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{gen/spectrogrammes.pdf}
+\caption{Un spectrogramme par classe (dB). Notre signal est la bande horizontale ; le spot est une raie fine, le sweep
+des diagonales en dents de scie, le pulse des bandes verticales, le barrage un large bloc.}
+\label{fig:spectros}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{gen/composantes.pdf}
+\caption{DSP moyenne de $s$, $j$, $w$ et de leur somme $r$. En moyenne, le balayage ressemble à un plateau : seul le
+spectrogramme le distingue d'un barrage.}
+\label{fig:composantes}
+\end{figure}
+
+\section{Jeu d'entraînement et vérification}
+Le jeu principal compte 3000 trames, 600 par classe, découpées une fois pour toutes en 2100 pour l'entraînement, 450
+pour la validation et 450 pour le test. Il pèse environ 190~Mo et se reconstruit en 30~s à partir de la graine. Les
+données générées (jeu principal et ensembles indépendants) peuvent aussi être téléchargées directement depuis Kaggle :
+\url{https://www.kaggle.com/datasets/oussamaakhail/synthetic-rf-jamming}.
+
+Le générateur n'est pas cru sur parole : un script mesure 300 nouvelles trames et compare aux étiquettes. Le RSB
+correspond à 0,26~dB près, le J/S à 0,001~dB près, la STFT est calibrée à 0,02~dB près. Un second script vérifie
+l'équilibre des classes et l'absence de raccourcis : même puissance moyenne et même RSB moyen dans chaque classe.
+
+\section{Cinq ensembles de test indépendants}
+Un test tiré de la même distribution dit peu sur la robustesse. Nous avons donc généré cinq scénarios de 300 trames, avec
+d'autres graines et d'autres réglages (tableau~\ref{tab:scenarios}). Ils sont stockés en I/Q brut : toute la chaîne est
+recalculée au moment du test.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Scénario & Ce qui change par rapport à l'entraînement \\
+\midrule
+S1 nominal & mêmes plages, nouvelle graine \\
+S2 brouilleurs faibles & RSB 0 à 8~dB et J/S $-5$ à 6~dB : brouilleurs à peine au-dessus du bruit \\
+S3 forts et propres & RSB 18 à 25~dB et J/S 15 à 25~dB \\
+S4 OFDM large bande & 90~\% d'OFDM large, spots plus larges, balayages rapides, pulses larges \\
+S5 QPSK étroit & 95~\% de QPSK étroit, spots très étroits, balayages lents, pulses étroits \\
+\bottomrule
+\end{tabularx}
+\caption{Les ensembles de test indépendants (1500 trames au total).}
+\label{tab:scenarios}
+\end{table}

@@ -1,0 +1,86 @@
+\chapter{Estimation des paramètres du brouilleur}
+\label{ch:estimateurs}
+
+\section{Pourquoi mesurer le brouilleur}
+Le classifieur indique \emph{quel} brouilleur est présent. Cela ne suffit pas pour choisir la parade : un pulse allumé
+20~\% du temps laisse de longs silences où l'on peut émettre, un pulse allumé 80~\% du temps n'en laisse presque pas.
+Trois paramètres sont donc estimés sur le spectrogramme, puis transmis au moteur de décision.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Paramètre & Lu pour & Utilité pour la parade \\
+\midrule
+Rapport cyclique $d$ & pulse & $d \le 0{,}5$ : émettre dans les silences ; sinon, traiter selon la largeur \\
+Largeur du brouilleur & pulse & étroit : retirer les canaux touchés ; large : relais par drone \\
+Période du balayage & sweep & caler la suite de saut sur le passage du balayage \\
+\bottomrule
+\end{tabularx}
+\caption{Les trois paramètres estimés.}
+\label{tab:usage}
+\end{table}
+
+À la différence des caractéristiques du SVM, calculées sans savoir à quoi on a affaire
+(section~\ref{sec:carac-estim}), ces valeurs sont \textbf{lues une fois le type connu} : demander le rapport cyclique n'a de
+sens que pour un pulse, la période que pour un sweep. Ces estimateurs ne sont pas appris : ce sont des calculs directs,
+rapides et vérifiables. Sur des données synthétiques, on peut les comparer à la vérité du générateur ; sur le terrain, il
+n'y aura pas de vérité, d'où l'intérêt de les valider maintenant.
+
+\section{Les trois estimateurs}
+\paragraph{Rapport cyclique.} On calcule la puissance de la bande à chaque instant, puis on la sépare en deux niveaux,
+« allumé » et « éteint », par la méthode d'Otsu \cite{otsu1979}, qui choisit seule le meilleur seuil. Le rapport cyclique
+est la part des instants au-dessus du seuil.
+
+\paragraph{Largeur du brouilleur.} On marque les fréquences à plus de 6~dB au-dessus du plancher de bruit. Une première
+version comptait aussi notre propre signal : un spot de 2~\% à côté d'un signal de 30~\% était lu comme 32~\%. La nouvelle
+retire notre canal, que la radio connaît, avec deux cases de garde de chaque côté pour absorber les fuites de la fenêtre.
+Cette garde ramène le biais sur la largeur d'un spot de $+0{,}11$ à $+0{,}02$.
+
+\paragraph{Période du balayage.} On suit la fréquence du point le plus fort : elle dessine des dents de scie. On superpose
+cette courbe à elle-même en la décalant : le décalage $\ell^\star$ où elle se ressemble le plus (maximum de
+l'autocorrélation entre 32 et 231 colonnes) donne la période $T = \ell^\star\times3{,}2$~µs.
+
+\section{Précision}
+Les 3000 trames du jeu principal sont utilisées, car rien n'est ajusté ici.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.97\linewidth]{gen/estimateurs.pdf}
+\caption{Valeurs estimées en fonction des vraies valeurs ; un estimateur parfait placerait tous les points sur la diagonale.
+Gauche : rapport cyclique, coloré par le JNR (les écarts viennent surtout des JNR faibles). Milieu : période ; les échecs sont
+des balayages lents, dont certains tombent sur la borne basse de la recherche. Droite : largeur, par classe.}
+\label{fig:estim}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+& \multicolumn{4}{c}{RMSE selon le JNR (dB)} & \\
+\cmidrule(lr){2-5}
+Estimateur & 0--10 & 10--20 & 20--30 & $>30$ & Global \\
+\midrule
+Rapport cyclique (600 pulses) & 0,156 & 0,093 & 0,105 & 0,045 & 0,095 \\
+Largeur, nouvelle mesure (2400 trames) & 0,528 & 0,098 & 0,070 & 0,087 & 0,192 \\
+Largeur, ancienne mesure & 0,498 & 0,231 & 0,158 & 0,181 & 0,242 \\
+Période du sweep, erreur relative (600 sweeps) & 0,077 & 0,205 & 0,195 & 0,181 & 0,187 \\
+\bottomrule
+\end{tabular}
+\caption{Erreur quadratique moyenne des estimateurs. Les largeurs sont en fraction de $f_s$.}
+\label{tab:rmse}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Rapport cyclique.} Biais négligeable ($-0{,}008$) ; 77~\% des mesures sont justes à $\pm0{,}05$ près. Une erreur
+de 0,1 ne change la parade que près du seuil de 0,5.
+\item \textbf{Largeur.} Au-dessus de 10~dB de JNR, l'erreur typique est de 0,07 à 0,10. La seule question posée est « étroit
+ou large ? » (seuil 0,5), et les brouilleurs étroits font 0,01 à 0,05, les larges 0,8 à 0,95 : la marge est grande. Sous
+10~dB, la largeur est très sous-estimée, car les bords du brouilleur se perdent dans le bruit.
+\item \textbf{Période.} 89~\% des périodes sont justes à 5~\% près (erreur médiane : 1,2~µs). L'erreur moyenne est dominée
+par quelques échecs nets, sur des balayages lents dont une trame contient moins d'une période et demie. La correction
+modifierait une caractéristique du SVM et demanderait de le ré-entraîner ; elle n'a pas encore été faite.
+\end{itemize}
+
+En résumé, les trois estimateurs sont fiables dès que le brouilleur ressort du bruit (JNR $\ge 10$~dB), c'est-à-dire quand
+il gêne réellement. Ils n'ont pas été vérifiés sur les cinq ensembles indépendants.

@@ -19,3 +19,17 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.toc
+report/*.out
+report/*.bbl
+report/*.blg
+report/*.fls
+report/*.fdb_latexmk
+
+# teacher-submission copies (kept locally, not part of the repo)
+compact/
+Projet_IA_Chameleon/
